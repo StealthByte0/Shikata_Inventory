@@ -6,6 +6,14 @@
 
 Everything runs **from one server, without agents**: Shikata connects over SSH (through bastions if needed), runs its checks with the Python the target already has, and **leaves no files behind**. It works **fully offline**: all web libraries are bundled.
 
+## Screenshots
+
+| Login | Dashboard |
+|---|---|
+| ![Shikata login](docs/screenshots/login.png) | ![Shikata dashboard](docs/screenshots/dashboard.png) |
+
+*Spanish UI shown; switch to English from the top bar or the login page. Customer data in the dashboard has been blurred.*
+
 ## Features
 
 | Area | What it does |
@@ -86,12 +94,28 @@ public/         web root and bundled web libraries
 storage/        runtime data (created on first run, never committed)
 ```
 
-## Status and roadmap
+## Status
 
 Beta. Known gaps:
-- English translation covers the main screens; the user manual (`/ayuda`) and some messages are Spanish only.
-- RHEL-family focus (RHEL/Rocky/Alma 7–10). Other distributions are partially supported.
-- No automated test suite for the web app yet (sudo-auditor has its own tests).
+- English translation covers the main screens. The user manual (`/ayuda`) and some messages are still Spanish only.
+- The focus is the RHEL family (RHEL/Rocky/Alma 7–10). Other distributions are only partially supported.
+- The web app has no automated test suite yet (sudo-auditor has its own tests).
+- The Docker setup is an example and still needs testing on more platforms.
+
+## Roadmap — next versions
+
+Shikata will keep improving release by release. These are the plans and ideas, not promises:
+
+- **Full English UI**, including the user manual and sudo-auditor messages.
+- **Tests and CI** (syntax, unit tests for the critical parts, ansible-lint/shellcheck) on every pull request.
+- **Tested container image** published to a registry, plus a demo mode with sample data so you can try Shikata without real servers.
+- **More platforms**: Debian/Ubuntu/SUSE checks, and more hypervisors and clouds.
+- **Custom playbook catalog**: your own read-only checks, plugged in from the UI.
+- **REST API** with tokens to integrate with other tools.
+- **sudo-auditor**: more rules, fewer false positives, and safer remote execution after feedback from security teams.
+- UX polish across screens and reports.
+
+Ideas and votes are welcome in the issues.
 
 ## Contributing
 
