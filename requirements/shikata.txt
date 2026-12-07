@@ -2,7 +2,7 @@
 # Versiones fijas (lo que se probó). Para subirlas: bin/librerias.sh revisar → cambia aquí → bin/instalar_ansible.sh → prueba.
 ansible-core==2.20.12
 cffi==2.1.1
-cryptography==51.0.0
+cryptography==51.0.1
 fonttools==4.69.1
 fpdf2==2.9.0
 Jinja2==3.1.6
