@@ -1,0 +1,73 @@
+<?php
+// Ejecuta una corrida en segundo plano: php bin/trabajo.php <id>
+declare(strict_types=1);
+require dirname(__DIR__) . '/app/bootstrap.php';
+
+use App\Core\Database as DB;
+use App\Services\{Barrido, Csd, Gcp, Recoleccion};
+
+$id = (int) ($argv[1] ?? 0);
+$c = DB::one('SELECT * FROM corridas WHERE id = ?', [$id]);
+if (!$c || $c['estado'] !== 'en_cola') exit(1);
+DB::update('corridas', $id, ['estado' => 'corriendo', 'pid' => getmypid()]);
+$logf = BASE_PATH . "/storage/corridas/$id.log";
+$log = function (string $m) use ($logf) { file_put_contents($logf, '[' . date('H:i:s') . "] $m\n", FILE_APPEND); };
+$p = json_decode((string) $c['parametros'], true) ?: [];
+try {
+    $resumen = [];
+    if ($c['tipo'] === 'csd' && ($p['accion'] ?? '') === 'oscap_req') {
+        // OpenSCAP: revisa si los servidores cumplen los requisitos para escanear CIS (solo lectura, no instala nada)
+        Csd::usar(!empty($p['estandar_id']) ? (int) $p['estandar_id'] : 1);
+        $resumen[] = \App\Services\Oscap::validar($id, (int) $c['cuenta_id'], $p['servidores'] ?? [], !empty($p['prod']), $log, !empty($p['credencial_id']) ? (int) $p['credencial_id'] : null);
+    } elseif ($c['tipo'] === 'cis') $resumen[] = \App\Services\CisAplicar::ejecutar($id, (int) $c['cuenta_id'], $p, $log);
+    elseif ($c['tipo'] === 'cve') $resumen[] = \App\Services\Cve::ejecutar($id, (int) $c['cuenta_id'], $p, $log);
+    elseif ($c['tipo'] === 'sal') $resumen[] = \App\Services\Salud::ejecutar($id, (int) $c['cuenta_id'], $p, $log);
+    elseif ($c['tipo'] === 'respaldo') $resumen[] = \App\Services\Respaldos::ejecutar($id, $log);
+    elseif ($c['tipo'] === 'pqc') $resumen[] = \App\Services\Postcuantico::ejecutar($id, (int) $c['cuenta_id'], $p, $log);
+    elseif ($c['tipo'] === 'dsc') $resumen[] = \App\Services\Descubrimiento::ejecutar($id, (int) $c['cuenta_id'], $p, $log);
+    elseif ($c['tipo'] === 'acc') $resumen[] = \App\Services\Accesos::ejecutar($id, (int) $c['cuenta_id'], $p, $log);
+    elseif ($c['tipo'] === 'csd') $resumen[] = Csd::medir($id, (int) $c['cuenta_id'], $p['servidores'] ?? [], !empty($p['prod']), $log, !empty($p['credencial_id']) ? (int) $p['credencial_id'] : null,
+        !empty($p['estandar_id']) ? (int) $p['estandar_id'] : null);
+    if ($c['tipo'] === 'vmware' || $c['tipo'] === 'completo') {
+        $vcs = DB::all('SELECT * FROM vcenters WHERE cuenta_id = ? AND activo = 1' . (!empty($p['vcenter_id']) ? ' AND id = ' . (int) $p['vcenter_id'] : ''), [$c['cuenta_id']]);
+        if (!$vcs) throw new RuntimeException('La cuenta no tiene vCenters activos.');
+        foreach ($vcs as $vc) {
+            try { $r = Barrido::ejecutar($vc, $log, $id); $log("✔ {$vc['nombre']}: $r"); $resumen[] = "{$vc['nombre']}: $r"; }
+            catch (Throwable $t) { $log("✖ {$vc['nombre']}: " . $t->getMessage()); $resumen[] = "{$vc['nombre']}: ERROR " . $t->getMessage(); }
+        }
+    }
+    // Google Cloud (Cloud Asset Inventory, solo lectura): el barrido «gcp» y también el completo si hay conexiones
+    if ($c['tipo'] === 'gcp' || $c['tipo'] === 'completo') {
+        $gcs = DB::all('SELECT * FROM gcp_conexiones WHERE cuenta_id = ? AND activo = 1' . (!empty($p['gcp_id']) ? ' AND id = ' . (int) $p['gcp_id'] : ''), [$c['cuenta_id']]);
+        if (!$gcs && $c['tipo'] === 'gcp') throw new RuntimeException('La cuenta no tiene conexiones activas a Google Cloud.');
+        foreach ($gcs as $g) {
+            try {
+                // Escaneo de VMs concretas (botón «Escanear» en VMs en GCP): sin volver a traer la lista
+                if (!empty($p['gcp_vms'])) {
+                    if (!empty($p['credencial_id'])) $g['credencial_id'] = (int) $p['credencial_id'];   // credencial elegida en el modal, solo para este escaneo
+                    if (!$g['credencial_id']) throw new RuntimeException("«{$g['nombre']}» no tiene credencial del SO para escanear (edita la conexión).");
+                    $r = Recoleccion::ejecutarGcp($id, $g, $log, true, array_map('intval', $p['gcp_vms'])); $log("✔ $r"); $resumen[] = $r; continue;
+                }
+                $r = Gcp::ejecutar($g, $log, $id); $resumen[] = $r;
+                // Después de la lista, el escaneo por IAP de las Linux (si la conexión tiene credencial del SO)
+                if ($g['credencial_id'] && empty($p['sin_escaneo'])) { $r = Recoleccion::ejecutarGcp($id, $g, $log, !empty($p['reintentar'])); $log("✔ $r"); $resumen[] = $r; }
+            }
+            catch (Throwable $t) { $log("✖ {$g['nombre']}: " . $t->getMessage()); $resumen[] = "{$g['nombre']}: ERROR " . $t->getMessage(); if ($c['tipo'] === 'gcp' && count($gcs) === 1) throw $t; }
+        }
+    }
+    if ($c['tipo'] === 'recoleccion' || $c['tipo'] === 'completo') {
+        $r = Recoleccion::ejecutar($id, (int) $c['cuenta_id'], array_map('intval', $p['vms'] ?? []), $log, !empty($p['credencial_id']) ? (int) $p['credencial_id'] : null);
+        $log("✔ $r"); $resumen[] = $r;
+    }
+    // Equipos por IP (físicos…): van en la recolección completa (no en «Reintentar las marcadas», que trae VMs concretas)
+    $soloEq = array_map('intval', $p['equipos'] ?? []);
+    if ($c['tipo'] === 'equipos' || (in_array($c['tipo'], ['recoleccion', 'completo'], true) && empty($p['vms'])
+            && DB::val('SELECT COUNT(*) FROM equipos_ip WHERE cuenta_id = ?', [$c['cuenta_id']]))) {
+        try { $r = Recoleccion::ejecutarEquipos($id, (int) $c['cuenta_id'], $c['tipo'] === 'equipos' ? $soloEq : [], $log); $log("✔ $r"); $resumen[] = $r; }
+        catch (Throwable $t) { if ($c['tipo'] === 'equipos') throw $t; $log('✖ Equipos por IP: ' . $t->getMessage()); $resumen[] = 'Equipos por IP: ERROR ' . $t->getMessage(); }
+    }
+    DB::update('corridas', $id, ['estado' => 'terminada', 'resumen' => implode(' · ', $resumen), 'fin' => date('Y-m-d H:i:s')]);
+} catch (Throwable $t) {
+    $log('✖ ' . $t->getMessage());
+    DB::update('corridas', $id, ['estado' => 'fallida', 'resumen' => $t->getMessage(), 'fin' => date('Y-m-d H:i:s')]);
+}

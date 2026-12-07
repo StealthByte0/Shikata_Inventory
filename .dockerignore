@@ -1,0 +1,11 @@
+.git
+storage/*
+!storage/.gitkeep
+node_modules
+.venv
+.venv-csd
+vendor/wheels
+**/__pycache__
+**/*.run.py
+**/sfit.pl
+csd/

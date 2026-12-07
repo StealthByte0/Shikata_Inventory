@@ -1,0 +1,126 @@
+# Shikata · Aplicar CIS con OpenSCAP (perfil base + tailoring con las reglas excluidas).
+#  modo=simular : solo «oscap xccdf eval» con el tailoring → qué reglas se corregirían. No cambia nada.
+#  modo=aplicar : respaldo de /etc (se trae a Shikata) → «oscap xccdf eval --remediate» → valida sshd/sudo/fstab
+#                 (si algo quedó mal, regresa esos archivos) → mide de nuevo con el perfil base completo.
+#  No reinicia servicios ni el servidor. Los temporales van a /dev/shm y se borran siempre.
+- name: Aplicar CIS
+  hosts: all
+  gather_facts: false
+  become: true
+  serial: "{{ bloque | default(5) }}"
+  vars:
+    modo: simular
+    ver: "{{ vers[inventory_hostname] | default(9) }}"
+    ds: "/usr/share/xml/scap/ssg/content/ssg-rhel{{ ver }}-ds.xml"
+    perfil_t: "xccdf_local.shikata_profile_aplicar"
+  tasks:
+    - name: Requisitos de OpenSCAP
+      shell: >-
+        rpm -q openscap-scanner scap-security-guide >/dev/null && test -f {{ ds | quote }} &&
+        oscap info --profiles {{ ds | quote }} 2>/dev/null | cut -d: -f1 | grep -qx {{ perfil | quote }}
+      register: req
+      changed_when: false
+      failed_when: false
+
+    - name: ¿Tiene OpenSCAP?
+      assert:
+        that: req.rc == 0
+        fail_msg: "Se necesita OpenSCAP: instala openscap-scanner y scap-security-guide (con el datastream de RHEL {{ ver }} y el perfil CIS). No se cambió nada."
+        quiet: true
+
+    - name: Limpiar temporales viejos de Shikata (corridas que se cortaron)
+      shell: find /dev/shm -maxdepth 1 -type d -name 'shikata_*' -mmin +360 -exec rm -rf {} + ; true
+      changed_when: false
+
+    - name: Carpeta temporal
+      command: mktemp -d /dev/shm/shikata_cis.XXXXXX
+      register: tmp
+      changed_when: false
+
+    - block:
+        - name: Tailoring (reglas excluidas)
+          copy:
+            content: "{{ tailoring[ver | string] }}"
+            dest: "{{ tmp.stdout }}/tailoring.xml"
+            mode: "0600"
+
+        - name: Simulación (oscap eval con el tailoring)
+          when: modo == 'simular'
+          shell: >-
+            nice -n 10 oscap xccdf eval --tailoring-file {{ tmp.stdout }}/tailoring.xml --profile {{ perfil_t }}
+            --results {{ tmp.stdout }}/res.xml {{ ds | quote }} >/dev/null 2>{{ tmp.stdout }}/err.txt;
+            rc=$?; gzip -f {{ tmp.stdout }}/res.xml; echo $rc
+          register: sim
+          changed_when: false
+          timeout: 2700
+          failed_when: sim.stdout | trim not in ['0', '2']
+
+        - name: Respaldo de /etc
+          when: modo == 'aplicar'
+          shell: >-
+            tar czf {{ tmp.stdout }}/etc.tgz --ignore-failed-read -C / etc 2>/dev/null; test -s {{ tmp.stdout }}/etc.tgz &&
+            mkdir -p {{ tmp.stdout }}/seg && cp -a /etc/ssh /etc/pam.d /etc/security /etc/fstab /etc/sudoers {{ tmp.stdout }}/seg/ &&
+            { test ! -d /etc/sudoers.d || cp -a /etc/sudoers.d {{ tmp.stdout }}/seg/; }
+          changed_when: false
+
+        - name: Traer el respaldo a Shikata
+          when: modo == 'aplicar'
+          fetch:
+            src: "{{ tmp.stdout }}/etc.tgz"
+            dest: "{{ respaldo_dir }}/{{ inventory_hostname }}_etc.tgz"
+            flat: true
+            fail_on_missing: true
+
+        - name: Remediación (oscap eval --remediate con el tailoring)
+          when: modo == 'aplicar'
+          shell: >-
+            nice -n 10 oscap xccdf eval --remediate --tailoring-file {{ tmp.stdout }}/tailoring.xml --profile {{ perfil_t }}
+            --results {{ tmp.stdout }}/res.xml {{ ds | quote }} >/dev/null 2>{{ tmp.stdout }}/err.txt;
+            rc=$?; gzip -f {{ tmp.stdout }}/res.xml; echo $rc
+          register: rem
+          timeout: 3600
+          failed_when: rem.stdout | trim not in ['0', '2']
+
+        - name: Validar sshd, sudo y fstab después de la remediación
+          when: modo == 'aplicar'
+          shell: |
+            m=""
+            sshd -t >/dev/null 2>&1 || { rm -rf /etc/ssh && cp -a {{ tmp.stdout }}/seg/ssh /etc/ssh && m="$m sshd"; }
+            visudo -c >/dev/null 2>&1 || { cp -a {{ tmp.stdout }}/seg/sudoers /etc/sudoers; rm -rf /etc/sudoers.d; test ! -d {{ tmp.stdout }}/seg/sudoers.d || cp -a {{ tmp.stdout }}/seg/sudoers.d /etc/; m="$m sudo"; }
+            if command -v findmnt >/dev/null && ! findmnt --verify --tab-file /etc/fstab >/dev/null 2>&1 && findmnt --verify --tab-file {{ tmp.stdout }}/seg/fstab >/dev/null 2>&1; then cp -a {{ tmp.stdout }}/seg/fstab /etc/fstab; m="$m fstab"; fi
+            echo "restaurado:$m"
+          register: val
+          changed_when: "'restaurado: ' in val.stdout"
+
+        - name: Guardar validación
+          when: modo == 'aplicar'
+          copy:
+            content: "{{ val.stdout | trim }}"
+            dest: "{{ report_dir }}/{{ inventory_hostname }}_val.txt"
+          delegate_to: localhost
+          become: false
+
+        - name: Medición después (perfil base completo, sin tailoring)
+          when: modo == 'aplicar'
+          shell: >-
+            nice -n 10 oscap xccdf eval --profile {{ perfil | quote }} --results {{ tmp.stdout }}/des.xml
+            --report {{ tmp.stdout }}/des.html {{ ds | quote }} >/dev/null 2>&1; rc=$?; gzip -f {{ tmp.stdout }}/des.xml {{ tmp.stdout }}/des.html; echo $rc
+          register: des
+          changed_when: false
+          timeout: 2700
+          failed_when: false
+
+        - name: Traer resultados
+          fetch:
+            src: "{{ tmp.stdout }}/{{ item }}"
+            dest: "{{ report_dir }}/{{ inventory_hostname }}_{{ item }}"
+            flat: true
+            fail_on_missing: false
+          loop: "{{ ['res.xml.gz'] + (['des.xml.gz', 'des.html.gz'] if modo == 'aplicar' else []) }}"
+
+      always:
+        - name: Borrar los temporales del servidor
+          file:
+            path: "{{ tmp.stdout }}"
+            state: absent
+          when: tmp.stdout is defined and tmp.stdout is match('/dev/shm/shikata_cis\.')

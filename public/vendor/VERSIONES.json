@@ -1,0 +1,86 @@
+{
+ "paquetes": {
+  "@fontsource/inter": {
+   "version": "5.3.1",
+   "licencia": "OFL-1.1"
+  },
+  "@fontsource/jetbrains-mono": {
+   "version": "5.3.1",
+   "licencia": "OFL-1.1"
+  },
+  "@popperjs/core": {
+   "version": "2.11.8",
+   "licencia": "MIT"
+  },
+  "admin-lte": {
+   "version": "4.10.4",
+   "licencia": "MIT"
+  },
+  "bootstrap": {
+   "version": "5.3.9",
+   "licencia": "MIT"
+  },
+  "bootstrap-icons": {
+   "version": "1.13.2",
+   "licencia": "MIT"
+  },
+  "datatables.net": {
+   "version": "2.3.8",
+   "licencia": "MIT"
+  },
+  "datatables.net-bs5": {
+   "version": "2.3.8",
+   "licencia": "MIT"
+  },
+  "jquery": {
+   "version": "3.7.1",
+   "licencia": "MIT"
+  },
+  "overlayscrollbars": {
+   "version": "2.17.1",
+   "licencia": "MIT"
+  }
+ },
+ "archivos": {
+  "adminlte/LICENSE": "9e8b0d4e7ce8c13e67a2373d5094910c263fd95b1e49bdf45dc2a9813be5996b",
+  "adminlte/css/adminlte.min.css": "4df4885a3426234677f1d44b5c00a9fb651fa47e0dad95d5a13328867a4467c7",
+  "adminlte/js/adminlte.min.js": "bd8f832821abe4257b00259d04e6ebc6d59ad038c6fda2c2c12375d62da1abdf",
+  "bootstrap-icons/LICENSE": "0fb3e11bd57e896c5a512afd64864d28a37de45d19835016c87ca1ad19ead969",
+  "bootstrap-icons/bootstrap-icons.min.css": "79c99c1a1e0e937f808a58165728b7ed00800f02ef5efcfcd10dfe71464e675d",
+  "bootstrap-icons/fonts/bootstrap-icons.woff": "24929e8a44da027588f833d4e82240ee734bd65bf962b08b0545af58a9ce80fa",
+  "bootstrap-icons/fonts/bootstrap-icons.woff2": "2b7689746f87e0beeae25338bc021dd2515c2f6f003f3d3d064d878d380b2150",
+  "bootstrap/LICENSE": "bc0cd18d94c028f1c0b62ec9fdaddcb9921c1e07c29cf52dc7df8cca9daf2488",
+  "bootstrap/bootstrap.bundle.min.js": "4ad2ad30a7df1fa0a615c4cfeb1aeffbe92019a8dff0262c99464acbd56dca5c",
+  "datatables/LICENSE": "62b5fdd54371b4f6bd07a60dbc78b38814f49a8028213f540dc2733cad605382",
+  "datatables/dataTables.bootstrap5.min.css": "38a56c35899a27ed8f29096321472522cee35e25a91989116fe08f1de33401ec",
+  "datatables/dataTables.bootstrap5.min.js": "5adfe8c7957aaec56ef0403aa9e1fcdf7165785f092c34bb55c9075ea660ddbc",
+  "datatables/dataTables.min.js": "14003b703de0e0019277baff32ce03a0b8a1aba6a97c86bb4b67d430336085de",
+  "fuentes/LICENSE-Inter": "3b0a5fca3d17942cde889069889dedbbbd075e9b599968c82a95f4d944e9b345",
+  "fuentes/LICENSE-JetBrainsMono": "403581b69dac5cff4079205e01c6b467e56af449ecbd7247693ddb1baafa005b",
+  "fuentes/fuentes.css": "cb3a81dd12009145f3745333feee63e483a1e4d08603193d09d9a958257f24ed",
+  "fuentes/inter-latin-400-normal.woff2": "8909904ab6c872eb994093482a88a28eca2cd95912d7b6fecd72103b0dc07edc",
+  "fuentes/inter-latin-500-normal.woff2": "f3779f1efccc4bdcdf9c0a02ab95bf6bd092ed09c48c08cedc725889edd1d19f",
+  "fuentes/inter-latin-600-normal.woff2": "f9a06e79cd3a2a20951c0f0e28f66dd0e6d3fda73911d640a2125c8fcb78f21a",
+  "fuentes/inter-latin-700-normal.woff2": "6f56409fd3d64bb85f7d070bce20749db2d66b6d63cec586cc22d1c761be2491",
+  "fuentes/inter-latin-800-normal.woff2": "a7d0a50f15d389cad679238466bdb5fc9787aa0715719064ce25abaff042820d",
+  "fuentes/inter-latin-900-normal.woff2": "d5c0ed7b8b5dde97d48b97947d740bbd8ad3ba9f2c5cc6b8280f16acba2d828e",
+  "fuentes/inter-latin-ext-400-normal.woff2": "6744a7f509ebc6ab220a6cd4ea77e898adf014f03d88dcda5d45d8a9feefb4e9",
+  "fuentes/inter-latin-ext-500-normal.woff2": "2c6fbc42d315528beb06c1096df45487bf4186c4b78b8111d12c9c951f8acca2",
+  "fuentes/inter-latin-ext-600-normal.woff2": "e4bdf67b0cd15ca9e184509275be95db942195d3cc2b17f6a0452f2adf75d0bf",
+  "fuentes/inter-latin-ext-700-normal.woff2": "143f9504f1377012aa3e39c90c4354ef429cb0494b9ac0e1437f1a81e5412236",
+  "fuentes/inter-latin-ext-800-normal.woff2": "eade55593308b9e4916dd7f47826929ce3e40cad85a2b338d56e5fd1e7bf8e5e",
+  "fuentes/inter-latin-ext-900-normal.woff2": "de536299a1eeca46fe494787380486ec890627e0d50e1be18ef6001cbd1e5105",
+  "fuentes/jetbrains-mono-latin-400-normal.woff2": "14425ba9c695763c1547f48a206b7aa60350a33ae23de09f0407877f3fcd89eb",
+  "fuentes/jetbrains-mono-latin-500-normal.woff2": "cb182feeed4d798ff6961d3c79f7026279448fca0676438aaecb21f3fc39553a",
+  "fuentes/jetbrains-mono-latin-600-normal.woff2": "400c6bfda18d5d14acad1c15d6dcb9f8e13c015e7286317e0b9a482539bef147",
+  "fuentes/jetbrains-mono-latin-700-normal.woff2": "d0d4e818808f2a0ba39b2b09d1989366f63494e295f003c7ef436697378507e8",
+  "fuentes/jetbrains-mono-latin-ext-400-normal.woff2": "505dfba8ecbe77e82765f36d317ed7ef4ac42719dc5f4ae68d1c483fd22d0d14",
+  "fuentes/jetbrains-mono-latin-ext-500-normal.woff2": "879df9319f1cbf633bee1dd489e376a9e1e8c458f4abddcfe381cb83b5e6b027",
+  "fuentes/jetbrains-mono-latin-ext-600-normal.woff2": "90899aac1c15552c028fd205376bb537a2a5205164fe8626efabad77d7260c20",
+  "fuentes/jetbrains-mono-latin-ext-700-normal.woff2": "45a606d88f72bc0afae4d1a6988e3dba3a5e77ee51aa3b550e37c31c728f4d2d",
+  "jquery/LICENSE": "d4db9ebe6f29f5168eac45ad713f055623ac5d0dcd5ba92da23d650ae012020d",
+  "jquery/jquery.min.js": "fc9a93dd241f6b045cbff0481cf4e1901becd0e12fb45166a8f17f95823f0b1a",
+  "overlayscrollbars/overlayscrollbars.browser.es6.min.js": "43f7c18224235e7567da01c72ecb959ff44c9b0d7df369d0ff5c52d8c761a602",
+  "overlayscrollbars/overlayscrollbars.min.css": "a6980010d8a2d0ab4714b0f2b9da93c8f18a514ef8bf20321da9d1db719e4b96"
+ }
+}

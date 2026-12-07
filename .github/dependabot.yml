@@ -1,0 +1,16 @@
+# Dependabot (GitHub): abre un pull request cuando sale una versión nueva o una corrección de seguridad.
+# Después de aceptar uno de npm hay que correr «bin/librerias.sh copiar» para que llegue a public/vendor/.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    ignore:   # versiones mayores: se cambian a propósito (ver INSTALAR.md)
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: pip
+    directory: /requirements
+    schedule: { interval: weekly }
+    ignore:
+      - dependency-name: ansible-core   # .venv-csd debe quedarse en 2.16 (RHEL 7/8); .venv se sube a mano
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]

@@ -1,0 +1,67 @@
+/* Recorrido guiado */
+.atl-tour-capa{position:fixed;inset:0;z-index:2000}
+.atl-tour-capa.solo{background:rgba(8,12,24,.62);backdrop-filter:blur(2px)}
+.atl-tour-foco{position:fixed;z-index:2001;border-radius:12px;pointer-events:none;
+  box-shadow:0 0 0 9999px rgba(8,12,24,.62),0 0 0 3px #2dd4bf,0 0 24px 4px rgba(45,212,191,.55);transition:all .28s cubic-bezier(.2,.8,.2,1)}
+.atl-tour-caja{position:fixed;z-index:2002;width:min(360px,calc(100vw - 24px));background:var(--bs-body-bg);color:var(--bs-body-color);
+  border-radius:16px;padding:1.1rem 1.2rem .9rem;box-shadow:0 18px 50px rgba(0,0,0,.35);transition:left .28s,top .28s}
+.atl-tour-caja.entra{animation:atlTourIn .32s cubic-bezier(.2,.8,.2,1)}
+@keyframes atlTourIn{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:none}}
+.atl-tour-caja h6{font-weight:700;font-size:1.02rem;margin:.35rem 0 .35rem}
+.atl-tour-caja p{font-size:.9rem;margin:0 0 .8rem;color:var(--bs-secondary-color);line-height:1.45}
+.atl-tour-bot{display:flex;gap:.4rem;align-items:center}
+.atl-tour-dots{display:flex;gap:5px}
+.atl-tour-dots span{width:7px;height:7px;border-radius:50%;background:var(--bs-border-color);transition:all .2s}
+.atl-tour-dots span.on{width:20px;border-radius:4px;background:#0d9488}
+.atl-tour-caja::before{content:"";position:absolute;width:14px;height:14px;background:inherit;transform:rotate(45deg);display:none}
+.atl-tour-caja[data-flecha=izq]::before{display:block;left:-7px;top:calc(50% - 7px)}
+.atl-tour-caja[data-flecha=arriba]::before{display:block;top:-7px;left:calc(50% - 7px)}
+.atl-tour-caja[data-flecha=abajo]::before{display:block;bottom:-7px;left:calc(50% - 7px)}
+/* Barra del asistente "siguiente paso" */
+.atl-asis{display:flex;align-items:center;gap:1rem;padding:.8rem 1rem;margin-bottom:1rem;border-radius:14px;position:relative;overflow:hidden;
+  background:linear-gradient(110deg,rgba(13,148,136,.13),rgba(59,130,246,.10));border:1px solid rgba(13,148,136,.35)}
+.atl-asis-warning{background:linear-gradient(110deg,rgba(245,158,11,.16),rgba(239,68,68,.08));border-color:rgba(245,158,11,.5)}
+.atl-asis-num{display:flex;flex-direction:column;align-items:center;line-height:1;min-width:48px}
+.atl-asis-num b{font-size:1.6rem;color:#0d9488}.atl-asis-warning .atl-asis-num b{color:#d97706}
+.atl-asis-num small{font-size:.65rem;text-transform:uppercase;letter-spacing:.05em;opacity:.7}
+.atl-asis-t{font-weight:700}.atl-asis-x{font-size:.87rem;opacity:.85}
+.atl-asis-barra{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(127,127,127,.15)}
+.atl-asis-barra span{display:block;height:100%;background:#0d9488}
+/* Manual */
+.atl-manual h5{margin-top:1.6rem;font-weight:700}.atl-manual h5:first-child{margin-top:0}
+.atl-manual .paso{display:flex;gap:.9rem;margin:.9rem 0}
+.atl-manual .paso .n{flex:0 0 2rem;height:2rem;border-radius:50%;background:#0d9488;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}
+.atl-manual-toc a{display:block;padding:.25rem 0;text-decoration:none}
+/* Progreso de corridas */
+.atl-corrida-pill{display:flex;align-items:center;padding:.3rem .8rem;border-radius:999px;font-size:.82rem;text-decoration:none;white-space:nowrap;
+  color:var(--bs-body-color);background:rgba(13,148,136,.12);border:1px solid rgba(13,148,136,.4)}
+.atl-corrida-pill:hover{background:rgba(13,148,136,.2)}
+.atl-prog-mini{display:inline-block;width:90px}
+.atl-prog{border-radius:999px;background:rgba(127,127,127,.18)}
+.atl-prog .progress-bar{border-radius:999px;transition:width .6s ease;font-weight:700;font-size:.75rem}
+.atl-stat{border-radius:12px;padding:.7rem .9rem;background:var(--bs-tertiary-bg)}
+.atl-stat b{display:block;font-size:1.5rem;line-height:1.1}
+.atl-stat small{color:var(--bs-secondary-color);text-transform:uppercase;font-size:.68rem;letter-spacing:.05em}
+/* Cadena de usuarios SSH */
+.atl-cadena{display:flex;align-items:stretch;gap:.4rem;overflow-x:auto;padding-bottom:.3rem}
+.atl-cred{flex:0 0 270px;border:1px solid var(--bs-border-color);border-radius:14px;padding:.8rem;background:var(--bs-body-bg)}
+.atl-cred.inactiva{opacity:.55}
+.atl-cred-n{flex:0 0 2rem;height:2rem;border-radius:50%;background:#0d9488;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800}
+.atl-cadena-flecha{display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--bs-secondary-color);min-width:54px}
+.atl-cadena-flecha i{font-size:1.4rem}.atl-cadena-flecha small{font-size:.65rem;text-align:center}
+.atl-cred-nueva{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.2rem;border-style:dashed;text-decoration:none;color:var(--bs-secondary-color);flex-basis:200px}
+.atl-cred-nueva:hover{border-color:#0d9488;color:#0d9488}
+.atl-cred-nueva small{font-size:.75rem}
+.atl-tabs-cred .nav-link{font-weight:600}
+/* Cambios VMware */
+.atl-chip{display:inline-flex;align-items:center;gap:.35rem;padding:.3rem .7rem;border-radius:999px;border:1px solid var(--bs-border-color);text-decoration:none;color:var(--bs-body-color);font-size:.85rem;background:var(--bs-body-bg)}
+.atl-chip:hover,.atl-chip.on{border-color:#0d9488;background:rgba(13,148,136,.12)}
+.atl-cambio{font-weight:600}
+/* DataTables dentro de las tarjetas */
+.atl-card .dt-container{padding:.6rem .9rem}
+.atl-card .dt-container .dt-search input{width:260px}
+.atl-card .dt-container .row:last-child{margin-top:.4rem}
+table.atl-dt tbody tr{cursor:pointer}
+.atl-nodo{display:inline-flex;align-items:center;gap:.25rem;padding:.1rem .45rem;border-radius:6px;border:1px solid var(--bs-border-color);margin:.1rem;font-size:.8rem;text-decoration:none;color:var(--bs-body-color)}
+.atl-nodo.on{border-color:#16a34a}.atl-nodo.off{border-color:#dc2626;color:#dc2626}.atl-nodo.fuera{border-style:dashed;opacity:.75}
+table.atl-dt.text-nowrap th,table.atl-dt.text-nowrap td{white-space:nowrap}

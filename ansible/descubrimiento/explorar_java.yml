@@ -1,0 +1,31 @@
+# Shikata · Descubrimiento EXPLORATORIO. SOLO LECTURA: sin sudo, sin copiar ni dejar archivos (raw), sin cambiar nada.
+#  Trae lo crudo para saber qué hay: procesos, puertos en escucha, servicios, paquetes, directorios típicos de
+#  aplicaciones, montajes y cuentas locales (sin contraseñas). Lo que parezca contraseña en la línea de comando
+#  se enmascara en el servidor, antes de salir.
+- name: Exploración de software
+  hosts: all
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Leer procesos Java completos
+      raw: |
+        LC_ALL=C; export LC_ALL; PATH=/usr/sbin:/sbin:/usr/bin:/bin:$PATH
+        oculta() { sed -E 's/((pass(word)?|passwd|pwd|secret|token|apikey|api_key|credential)[A-Za-z_.-]*[=: ]+)[^ ,;&]+/\1****/Ig; s#(://[^:/@ ]+:)[^@ ]+@#\1****@#g'; }
+        echo '##JAVA'; ps -eo user:24=,pid=,ppid=,rss=,etimes=,comm=,args= 2>/dev/null | awk '$6 == "java" { print substr($0, 1, 8000) }' | oculta
+        echo '##FIN'
+      register: inv
+      changed_when: false
+
+    - name: ¿Se leyó completo?
+      assert:
+        that: "'##FIN' in inv.stdout"
+        fail_msg: "La lectura se cortó (rc {{ inv.rc }}): {{ inv.stderr | default('') | trim | truncate(300) }}"
+        quiet: true
+
+    - name: Guardar en Shikata
+      copy:
+        content: "{{ inv.stdout }}"
+        dest: "{{ report_dir }}/{{ inventory_hostname }}_java.txt"
+        mode: "0600"
+      delegate_to: localhost
+

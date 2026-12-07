@@ -1,0 +1,181 @@
+/* Shikata — pantalla de acceso (rojo cyberpunk) */
+body.atl-login { margin: 0; min-height: 100vh; font-family: 'Inter', system-ui, sans-serif; background: var(--bs-body-bg); color: var(--bs-body-color); }
+.atl-login-wrap { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(380px, .85fr); min-height: 100vh; }
+
+/* lado izquierdo */
+.atl-hero { position: relative; overflow: hidden; color: #e2e8f0; padding: 44px 56px; display: flex; flex-direction: column; justify-content: space-between;
+  background: linear-gradient(90deg, rgba(5,2,4,.96) 0%, rgba(8,3,6,.88) 38%, rgba(10,3,6,.45) 70%, rgba(10,3,6,.25) 100%),
+              radial-gradient(ellipse 900px 600px at 85% 20%, rgba(255,23,68,.22), transparent 60%),
+              url('/assets/shikata-hero.jpg') right center / cover no-repeat, #07030a; }
+.atl-hero::before { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 1; opacity: .18;
+  background: repeating-linear-gradient(0deg, rgba(255,255,255,.06) 0 1px, transparent 1px 3px); }
+.atl-hero::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .35;
+  background-image: linear-gradient(rgba(255,45,85,.09) 1px, transparent 1px), linear-gradient(90deg, rgba(255,45,85,.09) 1px, transparent 1px);
+  background-size: 42px 42px; mask-image: linear-gradient(180deg, transparent, #000 30%, #000 70%, transparent); }
+#atlRadar { position: absolute; inset: 0; width: 100%; height: 100%; }
+.atl-hero > * { position: relative; z-index: 2; }
+.atl-hero-top { display: flex; align-items: center; gap: 14px; }
+.atl-hero-top .atl-logo { width: 56px; height: 56px; border-radius: 14px; border: 1px solid rgba(255,45,85,.55); box-shadow: 0 0 0 3px rgba(255,23,68,.12), 0 10px 28px rgba(255,23,68,.45); }
+.atl-hero-top b { display: block; font-size: 1.7rem; font-weight: 900; letter-spacing: .18em; color: #fff; line-height: 1; text-transform: uppercase; text-shadow: 2px 0 rgba(255,23,68,.75), -1px 0 rgba(0,229,255,.35); }
+.atl-hero-top small { color: #ff8a9b; font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; }
+.atl-hero-main { max-width: 560px; }
+.atl-hero-main h1 { font-size: clamp(2.1rem, 3.6vw, 3.3rem); font-weight: 900; line-height: 1.05; letter-spacing: -.03em; color: #fff; margin: 0 0 18px; }
+.atl-hero-main h1 span { background: linear-gradient(90deg, #ff1744, #ff5c8a 60%, #ffd1dc); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.atl-hero-main p { font-size: 1.05rem; color: #d6c3c8; line-height: 1.6; margin: 0 0 28px; }
+.atl-feats { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.atl-feats li { display: flex; gap: 14px; align-items: center; padding: 12px 14px; border-radius: 14px; background: rgba(12,4,8,.62);
+  border: 1px solid rgba(255,45,85,.22); backdrop-filter: blur(6px); max-width: 440px; }
+.atl-feats i { font-size: 1.25rem; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 10px; color: #ff2d55; background: rgba(255,23,68,.14); box-shadow: inset 0 0 0 1px rgba(255,45,85,.25); flex-shrink: 0; }
+.atl-feats b { display: block; color: #fff; font-size: .92rem; } .atl-feats span { font-size: .82rem; color: #bfa4ab; }
+.atl-hero-term { font-family: 'JetBrains Mono', monospace; font-size: .82rem; color: #f1d5db; background: rgba(8,2,5,.75); border: 1px solid rgba(255,45,85,.3); box-shadow: 0 0 24px -8px rgba(255,23,68,.5);
+  border-radius: 10px; padding: 10px 14px; align-self: flex-start; min-width: min(460px, 100%); }
+.atl-hero-term .p { color: #ff2d55; }
+.atl-hero-term .c { display: inline-block; width: 8px; height: 1em; background: #ff2d55; vertical-align: -2px; margin-left: 2px; animation: atlBlink 1s steps(1) infinite; }
+@keyframes atlBlink { 50% { opacity: 0; } }
+
+/* lado derecho */
+.atl-panel { display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 40px 28px; background: var(--bs-body-bg); }
+.atl-form-box { width: 100%; max-width: 420px; }
+.atl-form-box h2 { font-weight: 800; font-size: 1.75rem; letter-spacing: -.02em; margin: 0 0 6px; }
+.atl-form-box .sub { color: var(--bs-secondary-color); margin-bottom: 26px; }
+.atl-form-box .form-label { font-weight: 600; font-size: .85rem; }
+.atl-input { position: relative; }
+.atl-input > i { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--bs-secondary-color); pointer-events: none; }
+.atl-input > i + .form-control { padding-left: 2.6rem; }
+.atl-login .form-control { height: 48px; border-radius: 12px; font-size: .95rem; }
+.atl-ver { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: 0; background: transparent; color: var(--bs-secondary-color); padding: 6px 10px; border-radius: 8px; }
+.atl-ver:hover { color: #ff2d55; background: rgba(255,23,68,.1); }
+.atl-login .form-control:focus { border-color: #ff2d55; box-shadow: 0 0 0 .2rem rgba(255,23,68,.2); }
+.atl-entrar { height: 50px; border-radius: 12px; font-weight: 700; font-size: 1rem; letter-spacing: .01em;
+  background: linear-gradient(90deg, #b0002a, #ff1744 55%, #ff4d6d) !important; border: 0 !important; color: #fff !important; box-shadow: 0 12px 26px -12px rgba(255,23,68,.7); transition: transform .15s, box-shadow .15s; }
+.atl-entrar:hover { transform: translateY(-1px); box-shadow: 0 16px 32px -10px rgba(255,23,68,.85); }
+.atl-caps { color: #d97706; font-size: .8rem; margin-top: 6px; }
+.atl-ayuda, .atl-reglas { color: var(--bs-secondary-color); font-size: .82rem; margin: 18px 0 0; }
+.atl-reglas { margin: 12px 0 16px; }
+.atl-legal { margin-top: 40px; font-size: .76rem; color: var(--bs-secondary-color); text-align: center; }
+.atl-mobile-brand { display: none; align-items: center; gap: 10px; margin-bottom: 26px; font-weight: 900; font-size: 1.5rem; }
+.atl-mobile-brand .atl-logo { width: 42px; height: 42px; border-radius: 11px; }
+.atl-shake { animation: atlShake .4s; }
+@keyframes atlShake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+
+@media (max-width: 960px) {
+  .atl-login-wrap { grid-template-columns: 1fr; }
+  .atl-hero { display: none; }
+  .atl-mobile-brand { display: flex; }
+}
+[data-bs-theme="dark"] .atl-panel { background: radial-gradient(ellipse 600px 400px at 100% 0%, rgba(255,23,68,.08), transparent 60%), #0a0609; }
+
+/* radar: colores por tema («r,g,b») */
+#atlRadar { --radar-linea: 255,45,85; --radar-barrido: 255,23,68; --radar-punto: 255,90,120; }
+.atl-logo-empresa, .atl-lema-empresa { display: none !important; }
+
+/* ================= Login EMPRESARIAL (data-theme="atalaya-empresa") ================= */
+[data-theme="atalaya-empresa"] .atl-logo-shikata, [data-theme="atalaya-empresa"] .atl-lema-shikata { display: none !important; }
+[data-theme="atalaya-empresa"] .atl-logo-empresa { display: block !important; }
+[data-theme="atalaya-empresa"] .atl-lema-empresa { display: block !important; }
+[data-theme="atalaya-empresa"] body.atl-login { background: #ffffff; color: #111318; }
+
+/* lado izquierdo: negro del logo, luz carmesí suave, logo completo arriba */
+[data-theme="atalaya-empresa"] .atl-hero { color: #e5e7eb; padding: 40px 56px 36px;
+  background: radial-gradient(ellipse 700px 520px at 95% 10%, rgba(200,16,46,.20), transparent 62%),
+              radial-gradient(ellipse 600px 420px at 0% 100%, rgba(170,177,188,.10), transparent 60%),
+              linear-gradient(160deg, #030304 0%, #08080a 55%, #111216 100%); }
+[data-theme="atalaya-empresa"] .atl-hero::before { opacity: 0; }
+[data-theme="atalaya-empresa"] .atl-hero::after { opacity: .5;
+  background-image: linear-gradient(rgba(229,231,235,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(229,231,235,.045) 1px, transparent 1px); background-size: 56px 56px; }
+[data-theme="atalaya-empresa"] #atlRadar { --radar-linea: 170,177,188; --radar-barrido: 200,16,46; --radar-punto: 229,231,235; opacity: .55; }
+[data-theme="atalaya-empresa"] .atl-hero-top { display: block; width: min(100%, 440px); height: clamp(230px, 40vh, 390px); margin: -6px 0 0 -18px;
+  background: url('/assets/shikata-login-logo.png') left center / contain no-repeat; filter: drop-shadow(0 18px 40px rgba(200,16,46,.28)); }
+[data-theme="atalaya-empresa"] .atl-hero-term { display: none; }
+[data-theme="atalaya-empresa"] .atl-hero { justify-content: flex-start; gap: clamp(14px, 3vh, 34px); }
+[data-theme="atalaya-empresa"] .atl-hero-main p { margin-bottom: 22px; }
+[data-theme="atalaya-empresa"] .atl-feats { gap: 10px; }
+[data-theme="atalaya-empresa"] .atl-feats li { padding: 10px 14px; }
+[data-theme="atalaya-empresa"] .atl-hero-top > * { display: none !important; }
+[data-theme="atalaya-empresa"] .atl-hero-main h1 { font-size: clamp(2rem, 3.2vw, 3rem); letter-spacing: -.035em; }
+[data-theme="atalaya-empresa"] .atl-hero-main h1 span { background: linear-gradient(90deg, #e11d2e, #ff4d5e 45%, #e5e7eb); -webkit-background-clip: text; background-clip: text; color: transparent; }
+[data-theme="atalaya-empresa"] .atl-hero-main p { color: #b4b9c2; }
+[data-theme="atalaya-empresa"] .atl-feats li { background: rgba(255,255,255,.035); border: 1px solid rgba(229,231,235,.10); border-left: 2px solid #c8102e; border-radius: 12px; }
+[data-theme="atalaya-empresa"] .atl-feats i { color: #ff3b4e; background: rgba(200,16,46,.14); box-shadow: inset 0 0 0 1px rgba(200,16,46,.3); }
+[data-theme="atalaya-empresa"] .atl-feats span { color: #9aa1ad; }
+[data-theme="atalaya-empresa"] .atl-hero-term { color: #d1d5db; background: rgba(255,255,255,.03); border: 1px solid rgba(229,231,235,.12); box-shadow: none; }
+[data-theme="atalaya-empresa"] .atl-hero-term .p { color: #e11d2e; }
+[data-theme="atalaya-empresa"] .atl-hero-term .c { background: #e5e7eb; }
+
+/* lado derecho: blanco ejecutivo */
+[data-theme="atalaya-empresa"] .atl-panel { background: radial-gradient(ellipse 520px 360px at 100% 0%, rgba(200,16,46,.06), transparent 65%), linear-gradient(180deg, #ffffff, #f6f7f9); position: relative; }
+[data-theme="atalaya-empresa"] .atl-panel::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: linear-gradient(180deg, transparent, #c8102e 30%, #aab1bc 70%, transparent); opacity: .7; }
+[data-theme="atalaya-empresa"] .atl-form-box { background: #fff; border: 1px solid rgba(17,19,24,.06); border-radius: 20px; padding: 36px 34px 30px;
+  box-shadow: 0 1px 2px rgba(17,19,24,.04), 0 30px 60px -30px rgba(17,19,24,.35); }
+[data-theme="atalaya-empresa"] .atl-form-box h2 { color: #111318; font-weight: 800; letter-spacing: -.03em; }
+[data-theme="atalaya-empresa"] .atl-form-box .sub { color: #5b6170; }
+[data-theme="atalaya-empresa"] .atl-form-box .form-label { color: #2a2d34; text-transform: uppercase; font-size: .72rem; letter-spacing: .08em; }
+[data-theme="atalaya-empresa"] .atl-login .form-control { background: #f7f8fa; border: 1px solid #e2e5ea; color: #111318; }
+[data-theme="atalaya-empresa"] .atl-login .form-control:focus { background: #fff; border-color: #c8102e; box-shadow: 0 0 0 4px rgba(200,16,46,.12); }
+[data-theme="atalaya-empresa"] .atl-ver:hover { color: #c8102e; background: rgba(200,16,46,.08); }
+[data-theme="atalaya-empresa"] .atl-entrar { background: linear-gradient(180deg, #e11d2e, #c8102e 55%, #a50d24) !important;
+  box-shadow: 0 1px 0 rgba(255,255,255,.25) inset, 0 14px 28px -14px rgba(200,16,46,.85); letter-spacing: .02em; }
+[data-theme="atalaya-empresa"] .atl-entrar:hover { box-shadow: 0 1px 0 rgba(255,255,255,.25) inset, 0 18px 34px -12px rgba(200,16,46,.95); }
+[data-theme="atalaya-empresa"] .atl-ayuda, [data-theme="atalaya-empresa"] .atl-legal { color: #6b7280; }
+[data-theme="atalaya-empresa"] .atl-mobile-brand .atl-logo { border-radius: 12px; }
+
+/* ---------- Login enterprise v2 (2026-12-04): jerarquía, card más presente, responsive ---------- */
+[data-theme="atalaya-empresa"] .atl-hero { padding: clamp(28px, 4.5vh, 56px) clamp(32px, 4.2vw, 72px); }
+[data-theme="atalaya-empresa"] .atl-hero-main { max-width: 580px; }
+[data-theme="atalaya-empresa"] .atl-hero-main h1 { font-size: clamp(2rem, 3.1vw, 3.4rem); line-height: 1.04; margin-bottom: clamp(12px, 2vh, 20px); }
+[data-theme="atalaya-empresa"] .atl-hero-main h1 span { background: none; -webkit-background-clip: initial; background-clip: initial; color: #e11d2e; }
+[data-theme="atalaya-empresa"] .atl-hero-main p { max-width: 540px; font-size: clamp(.95rem, 1vw, 1.06rem); line-height: 1.65; color: #b8bdc6; margin-bottom: clamp(16px, 2.6vh, 28px); }
+[data-theme="atalaya-empresa"] .atl-feats { max-width: 460px; gap: clamp(8px, 1.2vh, 12px); }
+[data-theme="atalaya-empresa"] .atl-feats li { max-width: none; padding: clamp(9px, 1.3vh, 12px) 14px; background: rgba(255,255,255,.03); border: 1px solid rgba(229,231,235,.09);
+  border-left: 2px solid #c8102e; backdrop-filter: none; transition: border-color .15s, background .15s; }
+[data-theme="atalaya-empresa"] .atl-feats li:hover { background: rgba(255,255,255,.05); border-color: rgba(229,231,235,.16); border-left-color: #e11d2e; }
+[data-theme="atalaya-empresa"] .atl-feats i { width: 38px; height: 38px; font-size: 1.15rem; }
+[data-theme="atalaya-empresa"] .atl-feats b { font-size: .9rem; letter-spacing: .005em; } 
+[data-theme="atalaya-empresa"] .atl-feats span { font-size: .8rem; color: #9ca3af; }
+
+/* card de acceso ~12 % más presente, centrada */
+[data-theme="atalaya-empresa"] .atl-panel { padding: clamp(24px, 4vh, 48px) clamp(16px, 3vw, 40px); }
+[data-theme="atalaya-empresa"] .atl-form-box { width: min(472px, 92%); max-width: none; padding: clamp(32px, 4.4vh, 44px) clamp(26px, 3vw, 40px) clamp(28px, 3.6vh, 36px); border-radius: 18px;
+  box-shadow: 0 1px 2px rgba(17,19,24,.04), 0 2px 8px -2px rgba(17,19,24,.05), 0 32px 64px -32px rgba(17,19,24,.32); }
+[data-theme="atalaya-empresa"] .atl-form-box h2 { font-size: clamp(1.6rem, 1.9vw, 2rem); margin-bottom: 8px; }
+[data-theme="atalaya-empresa"] .atl-form-box .sub { font-size: .95rem; margin-bottom: 28px; }
+[data-theme="atalaya-empresa"] .atl-login .form-control { height: 50px; font-size: .97rem; }
+[data-theme="atalaya-empresa"] .atl-input > i { color: #8a909c; }
+[data-theme="atalaya-empresa"] .atl-input:focus-within > i { color: #c8102e; }
+[data-theme="atalaya-empresa"] .atl-entrar { height: 52px; font-size: 1rem; border-radius: 12px; }
+[data-theme="atalaya-empresa"] .atl-entrar:focus-visible { outline: 3px solid rgba(200,16,46,.35); outline-offset: 2px; }
+[data-theme="atalaya-empresa"] .atl-entrar:active { transform: translateY(0); filter: brightness(.96); }
+[data-theme="atalaya-empresa"] .atl-ver:focus-visible { outline: 2px solid rgba(200,16,46,.45); outline-offset: 1px; }
+[data-theme="atalaya-empresa"] .atl-caps { color: #b45309; }
+[data-theme="atalaya-empresa"] .atl-form-box .alert { border-radius: 10px; font-size: .87rem; border: 1px solid transparent; }
+[data-theme="atalaya-empresa"] .atl-form-box .alert-danger { background: #fef2f3; border-color: #fbd0d5; color: #9f1239; }
+[data-theme="atalaya-empresa"] .atl-form-box .alert-success { background: #f0fdf6; border-color: #bbf7d0; color: #166534; }
+[data-theme="atalaya-empresa"] .atl-ayuda { font-size: .8rem; margin-top: 18px; }
+[data-theme="atalaya-empresa"] .atl-legal { margin-top: 26px; font-size: .74rem; letter-spacing: .02em; color: #8a909c; }
+[data-theme="atalaya-empresa"] .atl-legal i { color: #aab1bc; }
+
+/* pantallas bajas (laptops 1366x768, 1280x720) */
+@media (max-height: 820px) and (min-width: 961px) {
+  [data-theme="atalaya-empresa"] .atl-hero-top { height: clamp(190px, 33vh, 260px); }
+  [data-theme="atalaya-empresa"] .atl-hero-main h1 { font-size: clamp(1.9rem, 2.7vw, 2.6rem); }
+  [data-theme="atalaya-empresa"] .atl-hero-main p { line-height: 1.55; }
+  [data-theme="atalaya-empresa"] .atl-feats i { width: 34px; height: 34px; font-size: 1.05rem; }
+  [data-theme="atalaya-empresa"] .atl-form-box .sub { margin-bottom: 20px; }
+}
+/* móvil / tablet: solo el panel de acceso */
+@media (max-width: 960px) {
+  [data-theme="atalaya-empresa"] .atl-panel::before { display: none; }
+  [data-theme="atalaya-empresa"] .atl-form-box { width: min(472px, 100%); }
+  [data-theme="atalaya-empresa"] .atl-mobile-brand { color: #111318; letter-spacing: .14em; text-transform: uppercase; font-size: 1.3rem; }
+}
+@media (max-width: 480px) {
+  [data-theme="atalaya-empresa"] .atl-form-box { padding: 26px 20px 22px; border-radius: 16px; box-shadow: 0 18px 40px -26px rgba(17,19,24,.35); }
+}
+
+/* logo completo (LogoLogin.png) arriba a la izquierda también en el login rojo, y en celular */
+.atl-hero-top > * { display: none !important; }
+.atl-hero-top { display: block; width: min(100%, 330px); height: clamp(150px, 26vh, 260px); margin: -8px 0 0 -14px;
+  background: url('/assets/shikata-login-logo.png') left center / contain no-repeat; filter: drop-shadow(0 14px 34px rgba(255,23,68,.28)); }
+.atl-mobile-brand { justify-content: center; margin-bottom: 18px; }
+.atl-mobile-brand .atl-logo-full { width: min(220px, 70%); height: auto; display: block; }
+[data-theme="atalaya-empresa"] .atl-mobile-brand { background: #0a0a0c; border-radius: 14px; padding: 14px; }

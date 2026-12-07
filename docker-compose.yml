@@ -1,0 +1,18 @@
+# Example only (beta). Data persists in the «shikata-storage» volume.
+services:
+  shikata:
+    build: .
+    image: shikata-inventory:beta
+    container_name: shikata
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8090:8090"      # local only; use a TLS reverse proxy to expose it
+    volumes:
+      - shikata-storage:/opt/shikata/storage
+      # Optional: your SSH config / known_hosts for bastions
+      # - ./ssh:/home/shikata/.ssh:ro
+    environment:
+      - TZ=UTC
+
+volumes:
+  shikata-storage:

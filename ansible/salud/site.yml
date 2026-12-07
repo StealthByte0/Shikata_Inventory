@@ -1,0 +1,47 @@
+# Shikata · healthcheck. SOLO LECTURA: el script viaja dentro del comando (no se copia ni se deja nada en el servidor) y no cambia nada.
+#  Primero intenta con sudo (si la credencial lo tiene y se pidió): con root se ven crm_mon, el journal del kernel y los recursos del cluster.
+#  Si sudo falla (sin permiso o sudo sin shell), repite lo mismo sin sudo y marca «sin permiso» lo que no pudo leer.
+- name: Healthcheck
+  hosts: all
+  gather_facts: false
+  become: false
+  # El Python viaja como texto legible en «python -c» (files/*.run.py, ASCII, se genera solo desde el .py): sin here-document
+  # (bash lo escribe en /tmp y hay servidores donde no se puede), sin archivos y sin base64 (hay EDR que corta exec+base64).
+  vars:
+    shk_src: "{{ lookup('file', 'files/salud.run.py') | quote }}"
+    shk_cmd: >-
+      SALUD_MODO={{ salud_modo | default('todo') }} SALUD_U='{{ salud_umbrales | default({}) | to_json }}'; export SALUD_MODO SALUD_U;
+      LC_ALL=C; export LC_ALL; PATH=/usr/sbin:/sbin:/usr/bin:/bin:/usr/local/bin:$PATH; export PATH; PY='';
+      for p in /usr/libexec/platform-python /usr/bin/python3 /usr/bin/python2 /usr/bin/python; do [ -x "$p" ] && { PY=$p; break; }; done;
+      if [ -z "$PY" ]; then printf 'H\terror\tsin python en el servidor\n##FIN\n'; else
+      PYTHONIOENCODING=utf-8 timeout 300 "$PY" -c {{ shk_src }} </dev/null; fi
+  tasks:
+    - name: Healthcheck con sudo
+      raw: "{{ shk_cmd }}"
+      register: con_sudo
+      changed_when: false
+      become: "{{ (atalaya_become | default(false)) and (salud_sudo | default(true)) }}"
+      ignore_errors: true
+      when: (atalaya_become | default(false)) and (salud_sudo | default(true))
+
+    - name: Healthcheck sin sudo
+      raw: "{{ shk_cmd }}"
+      register: sin_sudo
+      changed_when: false
+      when: con_sudo is skipped or con_sudo is failed or '##FIN' not in (con_sudo.stdout | default(''))
+
+    - name: ¿Se leyó completo?
+      assert:
+        that: "'##FIN' in salida"
+        fail_msg: "El healthcheck se cortó (rc {{ res.rc | default('?') }}): {{ ((res.stderr | default('')) + ' ' + (res.stdout | default(''))[-300:]) | trim | truncate(400) }}"
+        quiet: true
+      vars:
+        res: "{{ sin_sudo if (sin_sudo is not skipped) else con_sudo }}"
+        salida: "{{ res.stdout | default('') }}"
+
+    - name: Guardar en Shikata
+      copy:
+        content: "{{ (sin_sudo if (sin_sudo is not skipped) else con_sudo).stdout }}"
+        dest: "{{ report_dir }}/{{ inventory_hostname }}.txt"
+        mode: "0600"
+      delegate_to: localhost

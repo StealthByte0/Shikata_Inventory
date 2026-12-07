@@ -1,0 +1,40 @@
+# Shikata · Escaneo de CVE. SOLO LECTURA: no instala, no cambia, no deja archivos y no usa sudo.
+#  Trae el SO (/etc/os-release), el kernel que corre y la lista de paquetes instalados (rpm o dpkg).
+#  La comparación contra las fuentes de CVE (OVAL de Red Hat…) se hace en Shikata, no en el servidor.
+#  Usa «raw»: no necesita Python en el servidor.
+- name: Inventario de paquetes para CVE
+  hosts: all
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Leer SO, kernel y paquetes
+      raw: |
+        LC_ALL=C; export LC_ALL
+        echo '##OS'; cat /etc/os-release 2>/dev/null || cat /etc/redhat-release 2>/dev/null
+        echo '##KERNEL'; uname -r
+        echo '##ARCH'; uname -m
+        if command -v rpm >/dev/null 2>&1; then
+          echo '##RPM'
+          rpm -qa --qf '%{NAME}\t%{EPOCHNUM}\t%{VERSION}\t%{RELEASE}\t%{ARCH}\t%{MODULARITYLABEL}\t%{SOURCERPM}\n' 2>/dev/null \
+            || rpm -qa --qf '%{NAME}\t%{EPOCH}\t%{VERSION}\t%{RELEASE}\t%{ARCH}\t\t%{SOURCERPM}\n'
+        elif command -v dpkg-query >/dev/null 2>&1; then
+          echo '##DPKG'; dpkg-query -W -f='${Package}\t${Version}\t${Architecture}\t${db:Status-Abbrev}\n'
+        else
+          echo '##SINGESTOR'
+        fi
+        echo '##FIN'
+      register: inv
+      changed_when: false
+
+    - name: ¿Se leyó completo?
+      assert:
+        that: "'##FIN' in inv.stdout"
+        fail_msg: "La lectura de paquetes se cortó (rc {{ inv.rc }}): {{ inv.stderr | default('') | trim | truncate(300) }}"
+        quiet: true
+
+    - name: Guardar en Shikata
+      copy:
+        content: "{{ inv.stdout }}"
+        dest: "{{ report_dir }}/{{ inventory_hostname }}.txt"
+        mode: "0600"
+      delegate_to: localhost

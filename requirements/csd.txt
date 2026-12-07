@@ -1,0 +1,11 @@
+# Shikata · Python de la medición CSD (.venv-csd): ansible-core 2.16 es el último que habla con el Python de RHEL 7 (2.7) y RHEL 8 (3.6).
+# No subir a 2.17+ mientras haya servidores RHEL 7/8 que medir.
+ansible-core==2.16.20
+cffi==2.1.1
+cryptography==51.0.0
+Jinja2==3.1.6
+MarkupSafe==3.0.4
+packaging==26.4
+pycparser==3.12
+PyYAML==6.0.4
+resolvelib==1.0.1

@@ -1,0 +1,24 @@
+{
+  "name": "shikata-librerias-web",
+  "private": true,
+  "description": "Librerías web de Shikata. NO se usan en tiempo de ejecución desde internet: bin/librerias.sh copia lo necesario a public/vendor/ (que va dentro del proyecto) para que Shikata funcione sin salida a internet.",
+  "license": "UNLICENSED",
+  "scripts": {
+    "actualizar": "bash bin/librerias.sh actualizar",
+    "revisar": "bash bin/librerias.sh revisar"
+  },
+  "devDependencies": {
+    "@fontsource/inter": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "admin-lte": "^4.10.4",
+    "bootstrap": "^5.3.9",
+    "bootstrap-icons": "^1.13.2",
+    "datatables.net": "^2.1.8",
+    "datatables.net-bs5": "^2.1.8",
+    "jquery": "~3.7.1",
+    "overlayscrollbars": "^2.10.1"
+  },
+  "overrides": {
+    "jquery": "~3.7.1"
+  }
+}

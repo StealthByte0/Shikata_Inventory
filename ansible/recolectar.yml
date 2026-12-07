@@ -1,0 +1,29 @@
+# Shikata — recolección del SO, SOLO LECTURA y sin Python en los servidores (raw).
+- name: Recolectar datos del sistema operativo
+  hosts: all
+  strategy: free           # cada VM avanza sola: el progreso se ve host por host
+  gather_facts: false
+  tasks:
+    - name: Datos del sistema (con privilegio)
+      ansible.builtin.raw: "{{ lookup('ansible.builtin.file', 'recolectar.sh') }}"
+      register: con_priv
+      changed_when: false
+      become: "{{ atalaya_become | default(false) }}"
+      ignore_errors: true
+
+    - name: Si el privilegio falló, lo mismo sin privilegio
+      ansible.builtin.raw: "{{ lookup('ansible.builtin.file', 'recolectar.sh') }}"
+      register: sin_priv
+      changed_when: false
+      when: con_priv is failed
+
+    - name: Entregar a Shikata
+      ansible.builtin.copy:
+        dest: "{{ atalaya_salida }}/{{ inventory_hostname }}.json"
+        mode: '0600'
+        content: "{{ {'salida': (sin_priv.stdout if con_priv is failed else con_priv.stdout) | default(''),
+                      'become_error': ((con_priv.msg | default('')) ~ ' ' ~ (con_priv.stderr | default(''))) if con_priv is failed else '',
+                      'become_salida': ((con_priv.stdout | default(''))[-160:]) if con_priv is failed else '',
+                      'ip_usada': ansible_host} | to_json }}"
+      delegate_to: localhost
+      become: false

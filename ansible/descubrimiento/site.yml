@@ -1,0 +1,34 @@
+# Shikata · Descubrimiento de software. SOLO LECTURA: sin sudo, no copia ni deja archivos en el servidor (el descubridor viaja
+#  dentro del comando), no cambia nada. Detecta servidores de aplicaciones, web, bases de datos, SAP, mensajería, integración,
+#  planificadores, agentes, contenedores y todo lo demás que corre. La clasificación final se hace en Shikata.
+- name: Descubrimiento de software
+  hosts: all
+  gather_facts: false
+  become: false
+  # El Python viaja como texto legible en «python -c» (files/*.run.py, ASCII, se genera solo desde el .py): sin here-document
+  # (bash lo escribe en /tmp y hay servidores donde no se puede), sin archivos y sin base64 (hay EDR que corta exec+base64).
+  vars:
+    shk_src: "{{ lookup('file', 'files/descubrir.run.py') | quote }}"
+    shk_cmd: >-
+      LC_ALL=C; export LC_ALL; PATH=/usr/sbin:/sbin:/usr/bin:/bin:/usr/local/bin:$PATH; export PATH; PY='';
+      for p in /usr/libexec/platform-python /usr/bin/python3 /usr/bin/python2 /usr/bin/python; do [ -x "$p" ] && { PY=$p; break; }; done;
+      if [ -z "$PY" ]; then printf 'H\terror\tsin python en el servidor\n##FIN\n'; else
+      PYTHONIOENCODING=utf-8 timeout 600 "$PY" -c {{ shk_src }} </dev/null; fi
+  tasks:
+    - name: Descubrir software
+      raw: "{{ shk_cmd }}"
+      register: dsc
+      changed_when: false
+
+    - name: ¿Se leyó completo?
+      assert:
+        that: "'##FIN' in dsc.stdout"
+        fail_msg: "El descubrimiento se cortó (rc {{ dsc.rc }}): {{ (dsc.stderr | default('') + ' ' + dsc.stdout[-300:]) | trim | truncate(400) }}"
+        quiet: true
+
+    - name: Guardar en Shikata
+      copy:
+        content: "{{ dsc.stdout }}"
+        dest: "{{ report_dir }}/{{ inventory_hostname }}.txt"
+        mode: "0600"
+      delegate_to: localhost

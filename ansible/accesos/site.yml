@@ -1,0 +1,136 @@
+# Shikata · Accesos: cuentas privilegiadas, vigencias y lineamientos de sudo (SFIT). SOLO LECTURA.
+#  1) files/auditoria.sh (POSIX sh, como root): usuarios, grupos, sudo -l -U efectivo, reglas crudas, vigencias de /etc/shadow
+#     (solo el ESTADO de la contraseña: nunca sale un hash), llaves SSH y último login.
+#  2) SFIT (sfit.pl -e -n): el que dice si sudo cumple los lineamientos. Corre desde /dev/shm. Si el servidor no tiene /etc/sfit,
+#     se crea con los filtros de Shikata y se borra al terminar; los CSV nuevos de /var/log/sfitout se borran y los viejos
+#     que SFIT purga (deja solo 15) se regresan desde un respaldo en /dev/shm.
+#  3) sudo-auditor (herramientas/sudo-auditor, GPL-3.0): auditoría propia de sudoers. Se manda por stdin al Python del
+#     servidor (python -), así que no se copia nada; la política va en la variable SUDO_AUDITOR_POLITICA.
+#  No instala paquetes ni cambia sudo. No deja archivos.
+- name: Accesos y sudo
+  hosts: all
+  gather_facts: false
+  become: true
+  vars:
+    sfit: true
+    auditor: true
+    sa_politica: ""
+  tasks:
+    - name: Auditoría de cuentas (solo lectura)
+      script: files/auditoria.sh
+      args:
+        executable: /bin/sh
+      register: aud
+      changed_when: false
+      timeout: 900
+
+    - name: ¿Terminó la auditoría?
+      assert:
+        that: "'##FIN##' in aud.stdout"
+        fail_msg: "La auditoría se cortó: {{ (aud.stderr | default('') ~ ' ' ~ aud.stdout | default('')) | trim | truncate(300) }}"
+        quiet: true
+
+    - name: Guardar auditoría en Shikata
+      copy:
+        content: "{{ aud.stdout }}"
+        dest: "{{ report_dir }}/{{ inventory_hostname }}_aud.txt"
+        mode: "0600"
+      delegate_to: localhost
+      become: false
+
+    - name: sudo-auditor (solo lectura, por stdin)
+      when: auditor | bool
+      shell: |
+        PATH=/usr/sbin:/sbin:/usr/bin:/bin:$PATH; export PATH; PY=''
+        for p in /usr/libexec/platform-python /usr/bin/python3 /usr/bin/python2 /usr/bin/python; do [ -x "$p" ] && { PY=$p; break; }; done
+        if [ -z "$PY" ]; then echo '{"error": "el servidor no tiene Python"}'; exit 0; fi
+        TO=""; command -v timeout >/dev/null 2>&1 && TO="timeout -k 10 300"
+        PYTHONIOENCODING=utf-8 LC_ALL=C $TO "$PY" - --json --host {{ inventory_hostname | quote }}
+        rc=$?; [ "$rc" -le 1 ] || echo "##SAERR|rc=$rc"; exit 0
+      args:
+        stdin: "{{ lookup('file', sa_script) }}"
+      environment:
+        SUDO_AUDITOR_POLITICA: "{{ sa_politica }}"
+      register: sa
+      changed_when: false
+      timeout: 360
+
+    - name: Guardar sudo-auditor en Shikata
+      when: auditor | bool
+      copy:
+        content: "{{ sa.stdout | default('') }}\n{{ sa.stderr | default('') }}"
+        dest: "{{ report_dir }}/{{ inventory_hostname }}_sa.txt"
+        mode: "0600"
+      delegate_to: localhost
+      become: false
+
+    - name: SFIT
+      when: sfit | bool
+      block:
+        - name: Carpeta temporal para SFIT
+          command: mktemp -d /dev/shm/shikata_sfit.XXXXXX
+          register: tmp
+          changed_when: false
+
+        - name: Copiar SFIT y sus filtros (temporal)
+          copy:
+            src: "{{ sfit_dir }}/{{ item }}"
+            dest: "{{ tmp.stdout }}/{{ item }}"
+            mode: "0600"
+          loop: [sfit.pl, SFIT_FILTER_GLB.txt, MINIMUM_TEMPLATE_VERSIONS_GLB.txt]
+
+        - name: Correr SFIT (solo lectura)
+          shell: |
+            T={{ tmp.stdout | quote }}
+            case "$T" in /dev/shm/shikata_sfit.*) ;; *) echo "##SFITERR|carpeta temporal inesperada"; exit 0 ;; esac
+            CREO_ETC=0; CREO_OUT=0
+            [ -d /var/log/sfitout ] || CREO_OUT=1
+            PERM=$(stat -c '%a %u:%g' /var/log/sfitout 2>/dev/null)   # SFIT le pone 700/root: se regresa como estaba
+            ls -1 /var/log/sfitout 2>/dev/null | sort > "$T/antes"
+            # SFIT deja solo los 15 archivos más nuevos de /var/log/sfitout: se respaldan para regresar los que borre
+            mkdir "$T/resp" && [ -d /var/log/sfitout ] && cp -p /var/log/sfitout/* "$T/resp/" 2>/dev/null
+            limpiar() {
+              ls -1 /var/log/sfitout 2>/dev/null | sort > "$T/despues"
+              comm -13 "$T/antes" "$T/despues" | while read -r f; do [ -n "$f" ] && rm -f "/var/log/sfitout/$f"; done
+              for f in "$T"/resp/*; do [ -f "$f" ] && [ ! -e "/var/log/sfitout/${f##*/}" ] && cp -p "$f" /var/log/sfitout/; done
+              [ -n "$PERM" ] && [ -d /var/log/sfitout ] && chmod "${PERM%% *}" /var/log/sfitout && chown "${PERM#* }" /var/log/sfitout
+              [ "$CREO_OUT" = 1 ] && rmdir /var/log/sfitout 2>/dev/null
+              [ "$CREO_ETC" = 1 ] && rm -rf /etc/sfit
+              rm -rf "$T"
+            }
+            trap limpiar EXIT HUP INT TERM
+            command -v perl >/dev/null 2>&1 || { echo "##SFITERR|perl no está instalado: SFIT lo necesita"; exit 0; }
+            if [ -d /etc/sfit/filters ] && ls /etc/sfit/filters/*.txt >/dev/null 2>&1; then FILT=servidor
+            elif [ -e /etc/sfit ]; then echo "##SFITERR|/etc/sfit existe pero sin filtros: no se toca"; exit 0
+            else
+              CREO_ETC=1; FILT=shikata
+              mkdir -p /etc/sfit/filters /etc/sfit/template_versions
+              cp "$T/SFIT_FILTER_GLB.txt" /etc/sfit/filters/ && cp "$T/MINIMUM_TEMPLATE_VERSIONS_GLB.txt" /etc/sfit/template_versions/
+            fi
+            cd "$T" || exit 0
+            # sin terminal (setsid) y con tope: si root tiene la contraseña vencida, sudo -l se queda esperando
+            S=""; command -v setsid >/dev/null 2>&1 && S="setsid -w"
+            TO=""; command -v timeout >/dev/null 2>&1 && TO="timeout -k 10 600"
+            $S $TO perl -T "$T/sfit.pl" -e -n </dev/null > "$T/out" 2>&1; rc=$?
+            csv=$(ls -t /var/log/sfitout/*.CSV 2>/dev/null | grep -v unfiltered | head -1)
+            echo "##SFITINFO|rc=$rc|filtros=$FILT|csv=$csv"
+            if [ -z "$csv" ] || grep -qxF "$(basename "$csv")" "$T/antes"; then echo "##SFITERR|SFIT no generó CSV (rc $rc): $(tail -3 "$T/out" | tr '\n' ' ' | cut -c1-300)"; exit 0; fi
+            echo "##CSV"; cat "$csv"; echo "##FINCSV"
+          register: sf
+          changed_when: false
+          timeout: 700
+
+        - name: Guardar SFIT en Shikata
+          copy:
+            content: "{{ sf.stdout }}"
+            dest: "{{ report_dir }}/{{ inventory_hostname }}_sfit.txt"
+            mode: "0600"
+          delegate_to: localhost
+          become: false
+
+      always:
+        - name: Borrar la carpeta temporal de SFIT
+          file:
+            path: "{{ tmp.stdout }}"
+            state: absent
+          when: tmp.stdout is defined and tmp.stdout is match('/dev/shm/shikata_sfit\.')

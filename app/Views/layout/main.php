@@ -1,0 +1,232 @@
+<?php
+use App\Core\Auth;
+$ruta = '/' . trim(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), '/');
+$yo = Auth::usuario();
+$rolInfo = Auth::ROLES[$yo['rol'] ?? 'consulta'];
+// [ruta, texto, icono, rol mínimo]
+$menu = [
+    'Inventario' => [
+        ['/', 'Tablero', 'speedometer2', 'consulta'],
+        ['/servidores', 'Servidores', 'server', 'consulta'],
+        ['/vmware', 'VMs en VMware', 'boxes', 'consulta'],
+        ['/gcp', 'VMs en GCP', 'google', 'consulta'],
+        ['/cambios', 'Cambios VMware/GCP', 'activity', 'consulta'],
+        ['/sin-acceso', 'Sin acceso', 'shield-lock', 'consulta'],
+    ],
+    'Descubrimiento' => [
+        ['/conexiones', 'Conexiones', 'plug', 'operador'],
+        ['/equipos', 'Equipos por IP', 'pc-display', 'consulta'],
+        ['/descubrimiento', 'Software descubierto', 'radar', 'consulta'],
+        ['/corridas', 'Barridos y recolección', 'arrow-repeat', 'consulta'],
+    ],
+    'Salud' => [
+        ['/salud', 'Healthcheck', 'heart-pulse', 'consulta'],
+        ['/salud/clusters', 'Healthcheck de clusters', 'diagram-3', 'consulta'],
+    ],
+    'Automatización' => [
+        ['/programaciones', 'Programaciones', 'calendar-check', 'consulta'],
+    ],
+    'Seguridad' => [
+        ['/csd', 'Cumplimiento', 'shield-check', 'consulta'],
+        ['/csd/estandares', 'Estándares (CSD / CIS)', 'collection', 'consulta'],
+        ['/cis', 'Aplicar CIS', 'tools', 'operador'],
+        ['/cve', 'Vulnerabilidades', 'bug', 'consulta'],
+        ['/accesos', 'Cuentas y sudo', 'person-lock', 'consulta'],
+        ['/postcuantico', 'Preparación postcuántica', 'shield-lock', 'consulta'],
+        ['/verificar', 'Verificar documento', 'patch-check', 'consulta'],
+        ['/csd/catalogo', 'Catálogo CSD', 'journal-check', 'consulta'],
+    ],
+    'Ayuda' => [
+        ['/ayuda', 'Manual de uso', 'life-preserver', 'consulta'],
+    ],
+    'Administración' => [
+        ['/admin/cuentas', 'Cuentas', 'buildings', 'admin'],
+        ['/admin/ambientes', 'Ambientes', 'layers', 'admin'],
+        ['/admin/usuarios', 'Usuarios y roles', 'people', 'admin'],
+        ['/admin/cripto', 'Respaldos cifrados', 'safe', 'admin'],
+        ['/admin/bitacora', 'Bitácora', 'clock-history', 'admin'],
+    ],
+];
+$cuentas = App\Core\Cuenta::disponibles();
+$cta = App\Core\Cuenta::actual();
+$asis = App\Services\Asistente::siguiente();
+// activo = el prefijo más largo que coincide
+$mejor = ''; $grupoActivo = '';
+foreach ($menu as $g => $items) foreach ($items as [$r]) {
+    $ok = $r === '/' ? $ruta === '/' : ($ruta === $r || str_starts_with($ruta, $r . '/'));
+    if ($ok && strlen($r) > strlen($mejor)) { $mejor = $r; $grupoActivo = $g; }
+}
+$tot = $cta ? App\Core\Database::val("SELECT COUNT(*) FROM servidores WHERE cuenta_id = ? AND estado = 'activo'", [$cta['id']]) : 0;
+$v = fn($f) => '?v=' . @filemtime(BASE_PATH . '/public' . $f);
+?><!doctype html>
+<html lang="<?= App\Core\I18n::idioma() ?>">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><?= e($titulo ?? '') ?> · Shikata</title>
+<link rel="icon" href="/assets/shikata-icon.png" type="image/png">
+<script>(function(){try{var m=localStorage.getItem('atalaya-modo')||'empresa';var T={shikata:'dark',empresa:'light'};var d=T[m]?T[m]:m==='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):m;document.documentElement.setAttribute('data-bs-theme',d);document.documentElement.setAttribute('data-theme','atalaya-'+(T[m]?m:d));}catch(e){}})();</script>
+<link rel="preload" href="/vendor/fuentes/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/vendor/fuentes/inter-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/vendor/fuentes/fuentes.css<?= $v('/vendor/fuentes/fuentes.css') ?>">
+<link rel="stylesheet" href="/vendor/bootstrap-icons/bootstrap-icons.min.css<?= $v('/vendor/bootstrap-icons/bootstrap-icons.min.css') ?>">
+<link rel="stylesheet" href="/vendor/overlayscrollbars/overlayscrollbars.min.css<?= $v('/vendor/overlayscrollbars/overlayscrollbars.min.css') ?>">
+<link rel="stylesheet" href="/vendor/adminlte/css/adminlte.min.css<?= $v('/vendor/adminlte/css/adminlte.min.css') ?>">
+<link rel="stylesheet" href="/vendor/datatables/dataTables.bootstrap5.min.css<?= $v('/vendor/datatables/dataTables.bootstrap5.min.css') ?>">
+<link rel="stylesheet" href="/assets/atalaya.css<?= $v('/assets/atalaya.css') ?>">
+<link rel="stylesheet" href="/assets/shikata-tema.css<?= $v('/assets/shikata-tema.css') ?>">
+<link rel="stylesheet" href="/assets/shikata-empresarial.css<?= $v('/assets/shikata-empresarial.css') ?>">
+<link rel="stylesheet" href="/assets/atalaya-tour.css<?= $v('/assets/atalaya-tour.css') ?>">
+<link rel="stylesheet" href="/assets/shikata-graficas.css<?= $v('/assets/shikata-graficas.css') ?>">
+</head>
+<body class="layout-fixed sidebar-expand-lg sidebar-open bg-body-tertiary atl">
+<div class="app-wrapper">
+  <nav class="app-header navbar navbar-expand bg-body atl-header">
+    <div class="container-fluid">
+      <ul class="navbar-nav align-items-center">
+        <li class="nav-item"><a class="nav-link" data-lte-toggle="sidebar" href="#" role="button" aria-label="Mostrar u ocultar menú"><i class="bi bi-list"></i></a></li>
+        <li class="nav-item dropdown">
+          <a class="nav-link dropdown-toggle atl-cuenta" href="#" data-bs-toggle="dropdown" title="Cuenta activa">
+            <?php if (!empty($cta['logo'])): ?><img src="<?= e($cta['logo']) ?>" alt="" class="atl-cuenta-logo me-2"><?php else: ?><i class="bi bi-buildings me-1" style="color:<?= e($cta['color'] ?? '#888') ?>"></i><?php endif ?><b><?= e($cta['nombre'] ?? 'Sin cuenta') ?></b>
+          </a>
+          <ul class="dropdown-menu">
+            <li><h6 class="dropdown-header">Cambiar de cuenta</h6></li>
+            <?php foreach ($cuentas as $c): ?>
+              <li><form method="post" action="/cuenta/cambiar" class="m-0"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $c['id'] ?>"><input type="hidden" name="volver" value="<?= e($ruta) ?>">
+                <button class="dropdown-item <?= ($cta['id'] ?? 0) == $c['id'] ? 'active' : '' ?>"><?php if (!empty($c['logo'])): ?><img src="<?= e($c['logo']) ?>" alt="" class="atl-cuenta-logo sm me-2"><?php else: ?><i class="bi bi-circle-fill me-2" style="color:<?= e($c['color']) ?>;font-size:.6rem"></i><?php endif ?><?= e($c['nombre']) ?></button></form></li>
+            <?php endforeach ?>
+            <?php if (!$cuentas): ?><li><span class="dropdown-item-text text-body-secondary">No tienes cuentas asignadas</span></li><?php endif ?>
+            <?php if (puede('admin')): ?><li><hr class="dropdown-divider"></li><li><a class="dropdown-item" href="/admin/cuentas"><i class="bi bi-plus-lg me-2"></i>Administrar cuentas</a></li><?php endif ?>
+          </ul>
+        </li>
+        <li class="nav-item d-none d-md-block"><span class="nav-link atl-pulso"><span class="dot"></span><?= number_format((int) $tot) ?> servidores activos</span></li>
+      </ul>
+      <a id="atlCorridaPill" class="atl-corrida-pill d-none ms-3" href="/corridas"></a>
+      <form class="atl-buscar ms-3 d-none d-md-flex" action="/servidores" role="search">
+        <i class="bi bi-search"></i>
+        <input class="form-control" name="q" placeholder="Buscar servidor, IP, UUID o aplicativo…" value="<?= e($_GET['q'] ?? '') ?>" autocomplete="off">
+        <kbd>/</kbd>
+      </form>
+      <ul class="navbar-nav ms-auto align-items-center">
+        <?php $lng = App\Core\I18n::idioma(); $aqui = $_SERVER['REQUEST_URI'] ?? '/'; ?>
+        <li class="nav-item dropdown">
+          <a class="nav-link" href="#" data-bs-toggle="dropdown" aria-label="Idioma" title="Idioma"><i class="bi bi-translate me-1"></i><span class="small fw-semibold"><?= strtoupper($lng) ?></span></a>
+          <ul class="dropdown-menu dropdown-menu-end">
+            <?php foreach (App\Core\I18n::IDIOMAS as $cl => $nom): ?>
+              <li><a class="dropdown-item <?= $cl === $lng ? 'active' : '' ?>" href="/idioma?l=<?= $cl ?>&amp;volver=<?= e(urlencode($aqui)) ?>"><?= e($nom) ?></a></li>
+            <?php endforeach ?>
+          </ul>
+        </li>
+        <li class="nav-item"><a class="nav-link" href="#" id="atlTourBtn" title="Recorrido guiado de esta pantalla" aria-label="Recorrido guiado"><i class="bi bi-question-circle"></i></a></li>
+        <li class="nav-item dropdown">
+          <a class="nav-link" href="#" data-bs-toggle="dropdown" aria-label="Modo de color" title="Modo de color"><i class="bi bi-circle-half" id="atlModoIco"></i></a>
+          <ul class="dropdown-menu dropdown-menu-end atl-modo">
+            <li><button class="dropdown-item" data-modo="light"><i class="bi bi-sun me-2"></i>Claro</button></li>
+            <li><button class="dropdown-item" data-modo="dark"><i class="bi bi-moon-stars me-2"></i>Oscuro</button></li>
+            <li><button class="dropdown-item" data-modo="shikata"><i class="bi bi-fire me-2"></i>Shikata <small class="text-body-secondary">rojo</small></button></li>
+            <li><button class="dropdown-item" data-modo="empresa"><i class="bi bi-briefcase me-2"></i>Empresarial <small class="text-body-secondary">ejecutivo</small></button></li>
+            <li><hr class="dropdown-divider"></li>
+            <li><button class="dropdown-item" data-modo="auto"><i class="bi bi-circle-half me-2"></i>Como el sistema</button></li>
+          </ul>
+        </li>
+        <li class="nav-item dropdown user-menu">
+          <a href="#" class="nav-link dropdown-toggle d-flex align-items-center gap-2" data-bs-toggle="dropdown">
+            <?= avatar($yo) ?>
+            <span class="d-none d-md-inline lh-sm text-start"><b class="d-block"><?= e($yo['nombre'] ?? '') ?></b><small class="text-body-secondary"><?= e($rolInfo[0]) ?></small></span>
+          </a>
+          <ul class="dropdown-menu dropdown-menu-lg dropdown-menu-end atl-user">
+            <li class="atl-user-head">
+              <?= avatar($yo, 'lg') ?>
+              <b><?= e($yo['nombre'] ?? '') ?></b>
+              <small><?= e($yo['usuario'] ?? '') ?> · <span class="badge text-bg-<?= $rolInfo[2] ?>"><?= e($rolInfo[0]) ?></span></small>
+              <?php if (!empty($yo['ultimo_acceso'])): ?><small class="op">último acceso <?= fecha($yo['ultimo_acceso'], true) ?></small><?php endif ?>
+            </li>
+            <li><a class="dropdown-item" href="/perfil"><i class="bi bi-person-gear me-2"></i>Mi perfil y contraseña</a></li>
+            <?php if (puede('admin')): ?><li><a class="dropdown-item" href="/admin/usuarios"><i class="bi bi-people me-2"></i>Usuarios y roles</a></li><?php endif ?>
+            <li><hr class="dropdown-divider"></li>
+            <li><form method="post" action="/logout" class="m-0"><?= csrf_field() ?><button class="dropdown-item text-danger"><i class="bi bi-box-arrow-right me-2"></i>Cerrar sesión</button></form></li>
+          </ul>
+        </li>
+      </ul>
+    </div>
+  </nav>
+
+  <aside class="app-sidebar shadow atl-sidebar" data-bs-theme="dark">
+    <div class="sidebar-brand">
+      <a href="/" class="brand-link atl-brand atl-brand-full" title="Shikata · Inicio">
+        <img src="/assets/shikata-login-logo.png<?= $v('/assets/shikata-login-logo.png') ?>" alt="Shikata · Infrastructure · Security · Compliance" class="atl-logo-full">
+      </a>
+    </div>
+    <div class="sidebar-wrapper">
+      <nav class="mt-2" aria-label="Menú principal">
+        <ul class="nav sidebar-menu flex-column" data-lte-toggle="treeview" data-accordion="false" id="navigation">
+          <?php foreach ($menu as $grupo => $items):
+            $vis = array_filter($items, fn($i) => puede($i[3]));
+            if (!$vis) continue; ?>
+            <li class="nav-header"><?= e($grupo) ?></li>
+            <?php foreach ($vis as [$r, $txt, $ico]): ?>
+              <li class="nav-item"><a href="<?= $r ?>" class="nav-link <?= $r === $mejor ? 'active' : '' ?>"><i class="nav-icon bi bi-<?= $ico ?>"></i><p><?= e($txt) ?></p></a></li>
+            <?php endforeach ?>
+          <?php endforeach ?>
+        </ul>
+      </nav>
+    </div>
+  </aside>
+
+  <main class="app-main">
+    <div class="app-content-header">
+      <div class="container-fluid">
+        <div class="row align-items-center">
+          <div class="col-sm-7"><h1 class="mb-0 atl-titulo"><?= e($titulo ?? '') ?></h1></div>
+          <div class="col-sm-5">
+            <ol class="breadcrumb float-sm-end mb-0">
+              <li class="breadcrumb-item"><a href="/"><i class="bi bi-house-door"></i> Shikata</a></li>
+              <?php if ($grupoActivo && $ruta !== '/'): ?><li class="breadcrumb-item"><?= e($grupoActivo) ?></li><?php endif ?>
+              <?php if ($ruta !== '/'): ?><li class="breadcrumb-item active"><?= e($titulo ?? '') ?></li><?php endif ?>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="app-content">
+      <div class="container-fluid">
+        <?php if ($asis && $ruta !== '/ayuda'): ?>
+          <div class="atl-asis atl-asis-<?= $asis['tipo'] ?>" data-tour="asistente">
+            <div class="atl-asis-num"><small>Paso</small><b><?= $asis['paso'] ?></b><small>de <?= $asis['total'] ?></small></div>
+            <div class="atl-asis-barra"><span style="width:<?= round(($asis['paso'] - 1) / $asis['total'] * 100) ?>%"></span></div>
+            <div class="flex-grow-1"><div class="atl-asis-t"><i class="bi bi-<?= $asis['tipo'] === 'warning' ? 'exclamation-triangle-fill' : 'magic' ?> me-1"></i><?= e($asis['titulo']) ?></div><div class="atl-asis-x"><?= e($asis['texto']) ?></div></div>
+            <?php if ($asis['url'] && parse_url($asis['url'], PHP_URL_PATH) !== $ruta): ?><a class="btn btn-<?= $asis['tipo'] === 'warning' ? 'warning' : 'primary' ?> btn-sm text-nowrap" href="<?= e($asis['url']) ?>"><?= e($asis['boton']) ?> <i class="bi bi-arrow-right"></i></a><?php endif ?>
+          </div>
+        <?php endif ?>
+        <?php foreach (flash() as [$tipo, $msg]): ?>
+          <div class="alert alert-<?= ['ok' => 'success', 'error' => 'danger', 'info' => 'info'][$tipo] ?? 'secondary' ?> alert-dismissible fade show atl-alerta" role="alert">
+            <i class="bi bi-<?= ['ok' => 'check-circle', 'error' => 'exclamation-octagon', 'info' => 'info-circle'][$tipo] ?? 'bell' ?> me-2"></i><?= e($msg) ?>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+          </div>
+        <?php endforeach ?>
+        <?= $contenido ?>
+      </div>
+    </div>
+  </main>
+
+  <footer class="app-footer atl-footer">
+    <div class="float-end d-none d-sm-inline"><?= e($cta['nombre'] ?? '') ?></div>
+    <strong>Shikata</strong> · inventario descubierto desde VMware y el sistema operativo
+    <span class="atl-autor">· by <a href="https://x.com/bl4ckd34thz" target="_blank" rel="noopener noreferrer">bl4ckd34thz</a></span>
+  </footer>
+</div>
+<script src="/vendor/jquery/jquery.min.js<?= $v('/vendor/jquery/jquery.min.js') ?>"></script>
+<script src="/vendor/bootstrap/bootstrap.bundle.min.js<?= $v('/vendor/bootstrap/bootstrap.bundle.min.js') ?>"></script>
+<script src="/vendor/overlayscrollbars/overlayscrollbars.browser.es6.min.js<?= $v('/vendor/overlayscrollbars/overlayscrollbars.browser.es6.min.js') ?>"></script>
+<script src="/vendor/adminlte/js/adminlte.min.js<?= $v('/vendor/adminlte/js/adminlte.min.js') ?>"></script>
+<script src="/vendor/datatables/dataTables.min.js<?= $v('/vendor/datatables/dataTables.min.js') ?>"></script>
+<script src="/vendor/datatables/dataTables.bootstrap5.min.js<?= $v('/vendor/datatables/dataTables.bootstrap5.min.js') ?>"></script>
+<script src="/assets/atalaya-dt.js<?= $v('/assets/atalaya-dt.js') ?>"></script>
+<script src="/assets/atalaya.js<?= $v('/assets/atalaya.js') ?>"></script>
+<script>window.ATL_TOUR_USUARIO = <?= json_encode((string) ($yo['id'] ?? '0')) ?>;</script>
+<script src="/assets/shikata-graficas.js<?= $v('/assets/shikata-graficas.js') ?>"></script>
+<script src="/assets/atalaya-progreso.js<?= $v('/assets/atalaya-progreso.js') ?>"></script>
+<script src="/assets/atalaya-tour.js<?= $v('/assets/atalaya-tour.js') ?>"></script>
+<?= $scripts ?? '' ?>
+</body>
+</html>

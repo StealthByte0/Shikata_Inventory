@@ -1,0 +1,14 @@
+{
+  "nombre": "Ejemplo: administradores en wheel, operación con comandos acotados",
+  "descripcion": "Copia este archivo y ajústalo a tu estándar. Todas las claves son opcionales.",
+  "root_completo_permitido": ["root", "%wheel", "ADMINS"],
+  "defaults_requeridos": ["use_pty", "logfile", "secure_path", "env_reset"],
+  "severidad": {"SUDO012": "WARN"},
+  "ignorar_reglas": ["SUDO014"],
+  "excepciones": [
+    {"regla": "SUDO006", "usuario": "oracle", "comando": "/usr/bin/vi /etc/oratab", "motivo": "Aprobado por seguridad (cambio 1234), revisar cada año"},
+    {"regla": "SUDO020", "usuario": "%monitoreo", "comando": "/usr/bin/tail *", "motivo": "Lectura de logs para el monitoreo"}
+  ],
+  "archivos_permitidos": ["/etc/sudoers.d/[0-9][0-9][0-9]_*"],
+  "estricto": false
+}

@@ -1,0 +1,41 @@
+# Shikata · Descubrimiento EXPLORATORIO. SOLO LECTURA: sin sudo, sin copiar ni dejar archivos (raw), sin cambiar nada.
+#  Trae lo crudo para saber qué hay: procesos, puertos en escucha, servicios, paquetes, directorios típicos de
+#  aplicaciones, montajes y cuentas locales (sin contraseñas). Lo que parezca contraseña en la línea de comando
+#  se enmascara en el servidor, antes de salir.
+- name: Exploración de software
+  hosts: all
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Leer procesos, puertos, servicios, paquetes y directorios
+      raw: |
+        LC_ALL=C; export LC_ALL; PATH=/usr/sbin:/sbin:/usr/bin:/bin:$PATH
+        oculta() { sed -E 's/((pass(word)?|passwd|pwd|secret|token|apikey|api_key|credential)[A-Za-z_.-]*[=: ]+)[^ ,;&]+/\1****/Ig; s#(://[^:/@ ]+:)[^@ ]+@#\1****@#g'; }
+        echo '##OS'; (. /etc/os-release 2>/dev/null; echo "$PRETTY_NAME"); uname -srm; cat /proc/uptime 2>/dev/null | cut -d' ' -f1
+        echo '##PS'; ps -eo user:24=,pid=,ppid=,rss=,etimes=,comm=,args= 2>/dev/null | awk '$7 !~ /^\[/ { l = ($6 == "java") ? 8000 : 400; print substr($0, 1, l) }' | oculta
+        echo '##LISTEN'; (ss -H -tlnu 2>/dev/null || netstat -tlnu 2>/dev/null) | awk '{print $1, $5}' | sort -u
+        echo '##SVC'; systemctl list-units --type=service --state=running --no-legend --plain 2>/dev/null | awk '{print $1}'
+        echo '##SVCEN'; systemctl list-unit-files --type=service --state=enabled --no-legend 2>/dev/null | awk '{print $1}'
+        echo '##RPM'; rpm -qa --qf '%{NAME}\t%{VERSION}-%{RELEASE}\t%{VENDOR}\n' 2>/dev/null
+        echo '##DIRS'; for d in /opt /u01 /u02 /app /apps /aplicaciones /usr/sap /sapmnt /oracle /db2 /srv /data /var/www /usr/local /home /IBM /ibm /export /software /jboss /tomcat /middleware; do
+          [ -d "$d" ] && ls -1A "$d" 2>/dev/null | head -60 | sed "s#^#$d/#"; done
+        echo '##DF'; timeout 20 df -PTl 2>/dev/null | awk 'NR>1 && $2 !~ /^(tmpfs|devtmpfs|overlay|squashfs)$/ {print $2, $3, $4, $7}'
+        echo '##MOUNTS'; awk '$3 ~ /^(nfs|nfs4|cifs|smb3|glusterfs|gfs2|ocfs2|fuse)/ {print $3, $1, $2}' /proc/mounts 2>/dev/null
+        echo '##USERS'; getent passwd 2>/dev/null | awk -F: '{print $1":"$3":"$6":"$7}'
+        echo '##CRONTAB'; crontab -l 2>/dev/null | grep -v '^#' | cut -c1-300 | oculta
+        echo '##FIN'
+      register: inv
+      changed_when: false
+
+    - name: ¿Se leyó completo?
+      assert:
+        that: "'##FIN' in inv.stdout"
+        fail_msg: "La lectura se cortó (rc {{ inv.rc }}): {{ inv.stderr | default('') | trim | truncate(300) }}"
+        quiet: true
+
+    - name: Guardar en Shikata
+      copy:
+        content: "{{ inv.stdout }}"
+        dest: "{{ report_dir }}/{{ inventory_hostname }}.txt"
+        mode: "0600"
+      delegate_to: localhost

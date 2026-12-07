@@ -1,0 +1,149 @@
+[
+ {
+  "nombre": "limpio: admins con contraseña permitidos y comandos fijos",
+  "politica": {
+   "root_completo_permitido": [
+    "root",
+    "%wheel"
+   ]
+  },
+  "sudoers": "Defaults use_pty\nDefaults logfile=/var/log/sudo.log\nDefaults secure_path=/usr/sbin:/usr/bin\nroot ALL=(ALL) ALL\n%wheel ALL=(ALL) ALL\n#includedir /etc/sudoers.d\n",
+  "d": {
+   "10_web": "Cmnd_Alias WEB = /usr/bin/systemctl restart httpd, /usr/bin/systemctl reload httpd\napache ALL = (root) NOPASSWD: WEB\n"
+  },
+  "esperadas": [],
+  "prohibidas": [
+   "SUDO003",
+   "SUDO004",
+   "SUDO006",
+   "SUDO015",
+   "SUDO014",
+   "SUDO013"
+  ],
+  "veredicto": "CUMPLE"
+ },
+ {
+  "nombre": "NOPASSWD ALL y root completo sin permiso",
+  "sudoers": "Defaults use_pty\nDefaults logfile=/var/log/sudo.log\nDefaults secure_path=/usr/bin\nbob ALL=(ALL) NOPASSWD: ALL\nana ALL=(ALL:ALL) ALL\n",
+  "esperadas": [
+   "SUDO003",
+   "SUDO004"
+  ],
+  "veredicto": "NO CUMPLE"
+ },
+ {
+  "nombre": "shells, escape, escritura, lectura y comodines",
+  "sudoers": "Defaults use_pty\nDefaults logfile=/var/log/sudo.log\nDefaults secure_path=/usr/bin\nops ALL=(root) /bin/bash, /usr/bin/su - oracle, /usr/bin/vim /etc/hosts, /usr/bin/find, /usr/bin/tee, /usr/bin/cat, /usr/bin/tail /var/log/*\n",
+  "esperadas": [
+   "SUDO005",
+   "SUDO006",
+   "SUDO007",
+   "SUDO020",
+   "SUDO008"
+  ],
+  "veredicto": "NO CUMPLE"
+ },
+ {
+  "nombre": "NOEXEC baja el escape a advertencia",
+  "sudoers": "Defaults use_pty\nDefaults logfile=/var/log/sudo.log\nDefaults secure_path=/usr/bin\nops ALL = NOEXEC: /usr/bin/less /var/log/messages\n",
+  "esperadas": [
+   "SUDO006:WARN"
+  ],
+  "prohibidas": [
+   "SUDO006:ERROR"
+  ],
+  "veredicto": "CUMPLE"
+ },
+ {
+  "nombre": "lista negra con negación",
+  "sudoers": "Defaults use_pty\nDefaults logfile=/var/log/sudo.log\nDefaults secure_path=/usr/bin\nsoporte ALL = ALL, !/usr/bin/su, !/bin/bash\n",
+  "esperadas": [
+   "SUDO011",
+   "SUDO004"
+  ],
+  "veredicto": "NO CUMPLE"
+ },
+ {
+  "nombre": "Defaults inseguros y faltantes",
+  "sudoers": "Defaults !env_reset\nDefaults env_keep += \"LD_PRELOAD HOME\"\nDefaults:bob !authenticate\nDefaults visiblepw\nuser1 ALL = SETENV: /usr/local/bin/app\n",
+  "esperadas": [
+   "SUDO016",
+   "SUDO015"
+  ],
+  "veredicto": "NO CUMPLE"
+ },
+ {
+  "nombre": "alias sin definir, sin usar, rutas relativas, alias anidados y continuación de línea",
+  "sudoers": "Defaults use_pty\nDefaults logfile=/var/log/sudo.log\nDefaults secure_path=/usr/bin\nCmnd_Alias SVC = /usr/bin/systemctl status sshd, \\\n   /usr/bin/systemctl restart sshd\nCmnd_Alias TODO = SVC, /usr/bin/python3\nCmnd_Alias NADA = /usr/bin/id\nUser_Alias OPS = juan, pedro\nOPS ALL = (root) TODO\nmaria ALL = NOEXISTE\nluis ALL = systemctl\n",
+  "esperadas": [
+   "SUDO013",
+   "SUDO014",
+   "SUDO009",
+   "SUDO006"
+  ],
+  "veredicto": "NO CUMPLE"
+ },
+ {
+  "nombre": "archivos ignorados en sudoers.d e include relativo",
+  "sudoers": "Defaults use_pty\nDefaults logfile=/var/log/sudo.log\nDefaults secure_path=/usr/bin\n@includedir /etc/sudoers.d\n",
+  "d": {
+   "respaldo.bak": "x ALL=(ALL) NOPASSWD: ALL\n",
+   "viejo~": "x ALL=(ALL) NOPASSWD: ALL\n",
+   "20_db": "dba ALL = (oracle) /usr/bin/sqlplus\n"
+  },
+  "esperadas": [
+   "SUDO019"
+  ],
+  "prohibidas": [
+   "SUDO003"
+  ],
+  "veredicto": "CUMPLE"
+ },
+ {
+  "nombre": "excepción de la política y sudoedit con comodín",
+  "politica": {
+   "excepciones": [
+    {
+     "regla": "SUDO006",
+     "usuario": "oracle",
+     "comando": "/usr/bin/vi /etc/oratab",
+     "motivo": "aprobado"
+    }
+   ]
+  },
+  "sudoers": "Defaults use_pty\nDefaults logfile=/var/log/sudo.log\nDefaults secure_path=/usr/bin\noracle ALL = /usr/bin/vi /etc/oratab\nweb ALL = sudoedit /etc/httpd/conf.d/*\n",
+  "esperadas": [
+   "SUDO006:EXCEPCION",
+   "SUDO017"
+  ],
+  "prohibidas": [
+   "SUDO006:ERROR"
+  ],
+  "veredicto": "CUMPLE"
+ },
+ {
+  "nombre": "varios grupos host=comando, Runas con grupo y uid numérico",
+  "sudoers": "Defaults use_pty\nDefaults logfile=/var/log/sudo.log\nDefaults secure_path=/usr/bin\n#1001 srv1 = (root) /usr/bin/id : srv2 = (:wheel) /usr/bin/awk\nbackup ALL = (backup) NOPASSWD: ALL\n",
+  "esperadas": [
+   "SUDO006"
+  ],
+  "prohibidas": [
+   "SUDO003",
+   "SUDO004",
+   "SUDO001"
+  ],
+  "veredicto": "NO CUMPLE"
+ },
+ {
+  "nombre": "línea con ALL: no se repiten los comandos sueltos; los que faltan se juntan",
+  "sudoers": "Defaults use_pty\nDefaults logfile=/var/log/sudo.log\nDefaults secure_path=/usr/bin\nadmin ALL = ALL, /bin/bash, /usr/bin/vi\nops ALL = /usr/bin/id\n",
+  "esperadas": [
+   "SUDO004"
+  ],
+  "prohibidas": [
+   "SUDO005",
+   "SUDO006"
+  ],
+  "veredicto": "CUMPLE"
+ }
+]

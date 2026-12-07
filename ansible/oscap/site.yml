@@ -1,0 +1,113 @@
+# Shikata · OpenSCAP (CIS Nivel 1 / Nivel 2). SOLO LECTURA: nunca instala ni remedia nada.
+#  - Siempre revisa los requisitos (sudo, openscap-scanner, scap-security-guide, datastream de la versión, perfil, espacio)
+#    y los deja en {{ report_dir }}/<host>_req.json.
+#  - Con evaluar=true corre «oscap xccdf eval» del perfil en /dev/shm, trae los resultados (gzip) y borra todo del servidor.
+- name: OpenSCAP
+  hosts: all
+  gather_facts: false
+  become: true
+  vars:
+    evaluar: false
+    min_libre_mb: 300
+    ds: "/usr/share/xml/scap/ssg/content/ssg-rhel{{ vers[inventory_hostname] | default(9) }}-ds.xml"
+  tasks:
+    - name: Paquetes de OpenSCAP
+      command: rpm -q openscap-scanner scap-security-guide
+      register: rpm_q
+      changed_when: false
+      failed_when: false
+
+    - name: Datastream de la versión
+      stat:
+        path: "{{ ds }}"
+        get_checksum: false
+      register: ds_st
+
+    - name: Perfiles del datastream
+      shell: >-
+        oscap info --profiles {{ ds | quote }} 2>/dev/null | cut -d: -f1
+      register: perfiles
+      changed_when: false
+      failed_when: false
+      when: ds_st.stat.exists and rpm_q.rc == 0
+
+    - name: Espacio libre en /dev/shm
+      shell: >-
+        df -Pk /dev/shm | awk 'NR==2 {print int($4/1024)}'
+      register: libre
+      changed_when: false
+      failed_when: false
+
+    - name: Requisitos
+      set_fact:
+        req:
+          rpm: "{{ rpm_q.stdout_lines | default([]) }}"
+          falta: "{{ rpm_q.stdout_lines | default([]) | select('search', 'not installed') | map('regex_replace', '^package (\\S+) is not installed$', '\\1') | list }}"
+          ds: "{{ ds }}"
+          ds_existe: "{{ ds_st.stat.exists }}"
+          perfil: "{{ perfil }}"
+          perfil_existe: "{{ perfil in (perfiles.stdout_lines | default([])) }}"
+          libre_mb: "{{ libre.stdout | default('0') | int }}"
+          ssg: "{{ rpm_q.stdout_lines | default([]) | select('search', '^scap-security-guide-') | first | default('') }}"
+
+    - name: Guardar requisitos
+      copy:
+        content: "{{ req | to_json }}"
+        dest: "{{ report_dir }}/{{ inventory_hostname }}_req.json"
+        mode: "0600"
+      delegate_to: localhost
+      become: false
+
+    - name: Evaluar el perfil
+      when: evaluar | bool
+      block:
+        - name: ¿Cumple los requisitos?
+          assert:
+            that:
+              - req.falta | length == 0
+              - req.ds_existe | bool
+              - req.perfil_existe | bool
+              - (req.libre_mb | int) >= min_libre_mb
+            fail_msg: >-
+              Se necesita OpenSCAP: {{ ('faltan ' ~ (req.falta | join(', ')) ~ '; ') if req.falta else '' }}{{ '' if req.ds_existe | bool else 'no hay ' ~ ds ~ '; ' }}{{
+              '' if (req.perfil_existe | bool or not req.ds_existe | bool) else 'el datastream no trae el perfil ' ~ perfil ~ '; ' }}{{
+              '' if (req.libre_mb | int) >= min_libre_mb else 'solo ' ~ req.libre_mb ~ ' MB libres en /dev/shm; ' }}no se instala nada desde aquí.
+            quiet: true
+
+        - name: Limpiar temporales viejos de Shikata (corridas que se cortaron)
+          shell: find /dev/shm -maxdepth 1 -type d -name 'shikata_*' -mmin +360 -exec rm -rf {} + ; true
+          changed_when: false
+
+        - name: Carpeta temporal
+          command: mktemp -d /dev/shm/shikata_oscap.XXXXXX
+          register: tmp
+          changed_when: false
+
+        - name: oscap xccdf eval (solo lectura, prioridad baja)
+          shell: >-
+            nice -n 10 oscap xccdf eval --profile {{ perfil | quote }} --results {{ tmp.stdout }}/res.xml
+            --report {{ tmp.stdout }}/rep.html {{ ds | quote }} >/dev/null 2>{{ tmp.stdout }}/err.txt;
+            rc=$?; gzip -f {{ tmp.stdout }}/res.xml {{ tmp.stdout }}/rep.html; echo $rc
+          register: ev
+          changed_when: false
+          timeout: 2700
+
+        - name: ¿Terminó la evaluación?
+          assert:
+            that: ev.stdout | trim in ['0', '2']
+            fail_msg: "oscap terminó con código {{ ev.stdout | trim }} (1 = error de OpenSCAP)"
+            quiet: true
+
+        - name: Traer resultados
+          fetch:
+            src: "{{ tmp.stdout }}/{{ item }}"
+            dest: "{{ report_dir }}/{{ inventory_hostname }}_{{ item }}"
+            flat: true
+          loop: [res.xml.gz, rep.html.gz]
+
+      always:
+        - name: Borrar los temporales del servidor
+          file:
+            path: "{{ tmp.stdout }}"
+            state: absent
+          when: tmp.stdout is defined and tmp.stdout is match('/dev/shm/shikata_oscap\.')

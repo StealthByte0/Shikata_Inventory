@@ -1,0 +1,14 @@
+# Shikata · Python del servidor de Shikata (.venv): ansible-core para todas las corridas y fpdf2 para los PDF.
+# Versiones fijas (lo que se probó). Para subirlas: bin/librerias.sh revisar → cambia aquí → bin/instalar_ansible.sh → prueba.
+ansible-core==2.20.12
+cffi==2.1.1
+cryptography==51.0.0
+fonttools==4.69.1
+fpdf2==2.9.0
+Jinja2==3.1.6
+MarkupSafe==3.0.4
+packaging==26.4
+pillow==13.0.0
+pycparser==3.12
+PyYAML==6.0.4
+resolvelib==1.0.1

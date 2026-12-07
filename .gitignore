@@ -1,0 +1,18 @@
+# Se generan en cada instalación (ver INSTALAR.md)
+node_modules/
+.venv/
+.venv-csd/
+vendor/wheels/
+__pycache__/
+# Datos, bitácoras, respaldos y secretos de cada instalación
+storage/*
+!storage/.gitkeep
+# Material propietario: NO se publica (cada quien pone el suyo)
+csd/v5/csd_agreed.json
+**/sfit.pl
+# Carpeta creada por error con «~» literal
+/~/
+herramientas/sudo-auditor/*.run.py
+
+# Proprietary compliance playbook/standard of each organization: bring your own
+/csd/

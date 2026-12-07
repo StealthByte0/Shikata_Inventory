@@ -1,0 +1,207 @@
+<?php
+
+function e(mixed $v): string
+{
+    return htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'UTF-8');
+}
+
+/** url('servidores/ver', ['id'=>3]) -> /servidores/ver?id=3 */
+function url(string $ruta = '', array $q = []): string
+{
+    $u = '/' . ltrim($ruta, '/');
+    return $q ? $u . '?' . http_build_query($q) : $u;
+}
+
+/**
+ * Suelta el candado de la sesión PHP antes de algo lento (gcloud, pruebas de red): si no, todas las demás
+ * páginas del mismo navegador esperan a que termine. Se puede seguir LEYENDO $_SESSION; lo que se escriba después ya no se guarda.
+ * El aviso (flash) pendiente se da por mostrado aquí, porque esta misma página lo pinta.
+ */
+function soltar_sesion(): void
+{
+    if (session_status() !== PHP_SESSION_ACTIVE) return;
+    csrf_token();
+    $fl = $_SESSION['flash'] ?? null; unset($_SESSION['flash']);
+    session_write_close();
+    if ($fl !== null) $_SESSION['flash'] = $fl;
+}
+
+function csrf_token(): string
+{
+    if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(16));
+    return $_SESSION['csrf'];
+}
+
+function csrf_field(): string
+{
+    return '<input type="hidden" name="_csrf" value="' . csrf_token() . '">';
+}
+
+function flash(?string $msg = null, string $tipo = 'ok'): ?array
+{
+    if ($msg !== null) { $_SESSION['flash'][] = [$tipo, $msg]; return null; }
+    $f = $_SESSION['flash'] ?? [];
+    unset($_SESSION['flash']);
+    return $f;
+}
+
+function fecha(?string $f, bool $hora = false): string
+{
+    if (!$f) return '—';
+    $t = strtotime($f);
+    return $t ? date($hora ? 'd/m/Y H:i' : 'd/m/Y', $t) : e($f);
+}
+
+function dias_hasta(?string $f): ?int
+{
+    if (!$f) return null;
+    return (int) floor((strtotime($f) - strtotime('today')) / 86400);
+}
+
+function pct(?float $p): string
+{
+    return $p === null ? '—' : number_format($p, 1) . '%';
+}
+
+/** Clase de color para un porcentaje de cumplimiento */
+function clase_pct(?float $p): string
+{
+    if ($p === null) return 'gris';
+    return $p >= 90 ? 'verde' : ($p >= 75 ? 'ambar' : 'rojo');
+}
+
+function clase_sev(?string $s): string
+{
+    return match (strtolower((string) $s)) {
+        'critical', 'critica', 'crítica' => 'rojo',
+        'important', 'high', 'alta' => 'naranja',
+        'moderate', 'medium', 'media' => 'ambar',
+        'low', 'baja' => 'azul',
+        default => 'gris',
+    };
+}
+
+/** Normaliza severidad de Red Hat / Tenable a una escala única */
+function normalizar_sev(?string $s): string
+{
+    $s = strtolower(trim((string) $s));
+    $s = preg_replace('#/sec\.?$#', '', $s);
+    return match (true) {
+        str_starts_with($s, 'crit') => 'Critical',
+        str_starts_with($s, 'imp'), $s === 'high', $s === 'alta' => 'Important',
+        str_starts_with($s, 'mod'), $s === 'medium', $s === 'media' => 'Moderate',
+        $s === 'low', $s === 'baja' => 'Low',
+        default => 'Unknown',
+    };
+}
+
+function rango_sev(string $s): int
+{
+    return ['Critical' => 4, 'Important' => 3, 'Moderate' => 2, 'Low' => 1][$s] ?? 0;
+}
+
+/** Hostname corto en mayúsculas para emparejar (quita dominio) */
+function host_clave(string $h): string
+{
+    $h = trim($h);
+    if (!filter_var($h, FILTER_VALIDATE_IP)) $h = explode('.', $h)[0];
+    return strtoupper($h);
+}
+
+/** Markdown sencillo y seguro (escapa todo HTML): ```código```, # títulos, listas, tablas |a|b|, **negritas**, `código`, [[caso]] y [texto](http…) */
+function md(?string $t): string
+{
+    $t = str_replace("\r\n", "\n", (string) $t);
+    $out = '';
+    foreach (preg_split('/^```[^\n]*\n(.*?)^```\s*$/ms', $t, -1, PREG_SPLIT_DELIM_CAPTURE) as $i => $parte) {
+        $out .= $i % 2 ? '<pre class="md-code"><code>' . e(rtrim($parte, "\n")) . '</code></pre>' : md_bloques($parte);
+    }
+    return '<div class="md">' . $out . '</div>';
+}
+
+function md_bloques(string $t): string
+{
+    $html = ''; $par = []; $lista = []; $tabla = [];
+    $cerrarPar = function () use (&$par, &$html) { if ($par) { $html .= '<p>' . implode('<br>', array_map('md_inline', $par)) . '</p>'; $par = []; } };
+    $cerrarLista = function () use (&$lista, &$html) {
+        if (!$lista) return;
+        $html .= '<ul>';
+        foreach ($lista as [$niv, $txt]) $html .= '<li style="margin-left:' . ($niv * 18) . 'px">' . md_inline($txt) . '</li>';
+        $html .= '</ul>'; $lista = [];
+    };
+    $cerrarTabla = function () use (&$tabla, &$html) {
+        if (!$tabla) return;
+        $html .= '<div class="tabla-cont"><table class="md-tabla">';
+        foreach ($tabla as $i => $f) {
+            $tag = $i === 0 ? 'th' : 'td';
+            $html .= '<tr>' . implode('', array_map(fn($c) => "<$tag>" . md_inline(trim($c)) . "</$tag>", $f)) . '</tr>';
+        }
+        $html .= '</table></div>'; $tabla = [];
+    };
+    foreach (explode("\n", $t) as $l) {
+        if (preg_match('/^\s*\|(.+)\|\s*$/', $l, $m)) {
+            $cerrarPar(); $cerrarLista();
+            if (!preg_match('/^[\s|:-]+$/', $m[1])) $tabla[] = explode('|', $m[1]);
+            continue;
+        }
+        $cerrarTabla();
+        if (trim($l) === '') { $cerrarPar(); $cerrarLista(); continue; }
+        if (preg_match('/^(#{1,4})\s+(.*)$/', $l, $m)) {
+            $cerrarPar(); $cerrarLista();
+            $n = min(5, strlen($m[1]) + 2);
+            $html .= "<h$n>" . md_inline($m[2]) . "</h$n>"; continue;
+        }
+        if (preg_match('/^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/', $l, $m)) {
+            $cerrarPar(); $lista[] = [intdiv(strlen(str_replace("\t", '  ', $m[1])), 2), $m[2]]; continue;
+        }
+        if ($lista && preg_match('/^\s{2,}\S/', $l)) { $lista[count($lista) - 1][1] .= ' ' . trim($l); continue; }
+        $cerrarLista(); $par[] = $l;
+    }
+    $cerrarPar(); $cerrarLista(); $cerrarTabla();
+    return $html;
+}
+
+function md_inline(string $t): string
+{
+    $codigos = [];
+    $t = preg_replace_callback('/`([^`]+)`/', function ($m) use (&$codigos) {
+        $codigos[] = '<code>' . e($m[1]) . '</code>'; return "\x01" . (count($codigos) - 1) . "\x01";
+    }, $t);
+    $t = e($t);
+    $t = preg_replace('/\*\*(.+?)\*\*/', '<b>$1</b>', $t);
+    $t = preg_replace_callback('/\[\[([a-z0-9._-]+)(?:\|([^\]]+))?\]\]/i', fn($m) =>
+        '<a href="/wiki/ver?slug=' . rawurlencode($m[1]) . '">' . ($m[2] ?? $m[1]) . '</a>', $t);
+    $t = preg_replace('/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/', '<a href="$2" target="_blank" rel="noopener">$1</a>', $t);
+    return preg_replace_callback("/\x01(\d+)\x01/", fn($m) => $codigos[(int) $m[1]], $t);
+}
+
+/** ¿El usuario en sesión tiene al menos este rol? (admin > operador > consulta) */
+function puede(string $rol): bool
+{
+    return App\Core\Auth::puede($rol);
+}
+
+/** Iniciales para el avatar */
+function iniciales(string $nombre): string
+{
+    $p = preg_split('/\s+/', trim($nombre)) ?: [];
+    $i = mb_substr($p[0] ?? '?', 0, 1) . (isset($p[1]) ? mb_substr($p[1], 0, 1) : '');
+    return mb_strtoupper($i);
+}
+
+/** Avatar: foto si la tiene, si no iniciales. $u necesita id, nombre y foto */
+function avatar(?array $u, string $clase = ''): string
+{
+    if (!$u) return '<span class="atl-avatar ' . e($clase) . '">?</span>';
+    if (!empty($u['foto']))
+        return '<img class="atl-avatar ' . e($clase) . '" src="/avatar?id=' . (int) $u['id'] . '&amp;v=' . e(substr((string) $u['foto'], 0, 12)) . '" alt="' . e($u['nombre']) . '">';
+    return '<span class="atl-avatar ' . e($clase) . '">' . e(iniciales((string) $u['nombre'])) . '</span>';
+}
+
+/** Etiqueta de un cambio de VMware (nueva, apagada, renombrada…) con el antes → después en el tooltip */
+function cambio_badge(string $tipo, ?string $antes = null, ?string $despues = null, bool $texto = true): string
+{
+    [$nom, $ico, $col] = App\Services\Barrido::TIPOS[$tipo] ?? [$tipo, 'dot', 'secondary'];
+    $tip = trim(($antes !== null && $antes !== '' ? $antes : '') . ($despues !== null && $despues !== '' ? ' → ' . $despues : ''), ' →');
+    return '<span class="badge text-bg-' . $col . ' atl-cambio" title="' . e($nom . ($tip ? ": $tip" : '')) . '"><i class="bi bi-' . $ico . '"></i>' . ($texto ? ' ' . e($nom) : '') . '</span>';
+}
