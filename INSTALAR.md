@@ -6,10 +6,13 @@ ninguna página carga nada de un CDN. Lo de Python se instala dentro del proyect
 
 ## 1. Requisitos del servidor
 
+Tamaño de la máquina, distribuciones, puertos y lo que necesitan los servidores revisados: [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md).
+
 | Qué | Para qué | RHEL / Rocky / Alma | Debian / Ubuntu |
 |---|---|---|---|
-| PHP 8.2+ con `pdo_sqlite sqlite3 mbstring curl openssl sodium zip xml dom fileinfo` | la aplicación | `dnf install php-cli php-pdo php-mbstring php-xml php-pecl-zip php-sodium` | `apt install php-cli php-sqlite3 php-mbstring php-curl php-xml php-zip` (sodium viene incluido) |
-| Python 3.9+ con `venv` | Ansible y los reportes PDF | `dnf install python3` | `apt install python3 python3-venv` |
+| PHP 8.2+ con `pdo_sqlite sqlite3 mbstring curl openssl sodium zip fileinfo posix iconv xml dom` | la aplicación | `dnf install php-cli php-pdo php-mbstring php-xml php-pecl-zip php-sodium php-process` (`php-process` trae `posix`, para cancelar corridas) | `apt install php-cli php-sqlite3 php-mbstring php-curl php-xml php-zip` (sodium viene incluido) |
+| **Python 3.12+** con `venv` | Ansible (ansible-core 2.20 pide ≥ 3.12) y los reportes PDF | 10: `dnf install python3` · 8.10 y 9.4+: `dnf install python3.12` y luego `PYTHON=python3.12 bin/instalar_ansible.sh` | Debian 13 / Ubuntu 24.04+: `apt install python3 python3-venv` (Debian 12 y Ubuntu 22.04 traen uno más viejo) |
+| `curl` y `openssl` (comandos) | bajar las fuentes OVAL; respaldos cifrados y firmas | `dnf install curl openssl` | `apt install curl openssl` |
 | Cliente SSH | entrar a los servidores | `dnf install openssh-clients` | `apt install openssh-client` |
 | `sshpass` (opcional) | medición CSD con usuario y contraseña | `dnf install sshpass` (EPEL) | `apt install sshpass` |
 | OpenSSL 3.5+ (recomendado) | ML-KEM-768 / ML-DSA-65: respaldos cifrados y firmas **postcuánticos**. Con uno más viejo todo funciona, pero solo con X25519/Ed25519 (clásico) | versiones recientes de RHEL 10 y derivadas (revisa con `openssl version`) | Debian 13, Ubuntu 25.10+ |
@@ -33,7 +36,7 @@ bin/librerias.sh verificar                   # revisa que no falte nada
 En una máquina **con** internet y **el mismo sistema y versión de Python** que el servidor:
 ```bash
 bin/librerias.sh wheels                      # descarga a vendor/wheels/ todo lo de Python (~26 MB)
-# otra versión de Python o plataforma: PY_VER=3.9 PLAT=manylinux2014_x86_64 bin/librerias.sh wheels
+# otra versión de Python o plataforma: PY_VER=3.12 PLAT=manylinux2014_x86_64 bin/librerias.sh wheels
 tar czf shikata-offline.tar.gz --exclude=node_modules --exclude=.venv --exclude=.venv-csd --exclude='storage/*' .
 ```
 Copia el `.tar.gz` al servidor y ahí:

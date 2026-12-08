@@ -49,7 +49,9 @@ Data (database, logs, keys, backups) lives in the `shikata-storage` volume. The 
 
 ### Native (Linux)
 
-Requirements: PHP 8.2+ (`pdo_sqlite sqlite3 mbstring curl openssl sodium zip xml dom fileinfo`), Python 3.9+ with `venv`, OpenSSH client, optionally `sshpass`, OpenSSL 3.5+ (for post-quantum crypto) and `cron`.
+Requirements: PHP 8.2+ (`pdo_sqlite sqlite3 mbstring curl openssl sodium zip fileinfo posix iconv xml dom`), **Python 3.12+** with `venv`, OpenSSH client, `curl`, `openssl`, `cron`; optionally `sshpass`, OpenSSL 3.5+ (post-quantum crypto) and the Google Cloud SDK.
+Hardware sizing, supported distributions, network ports and what the inspected servers need: **[`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md)**.
+On RHEL/Rocky/Alma 8.10 or 9.4+ install `python3.12` and run `PYTHON=python3.12 bin/instalar_ansible.sh`.
 
 ```bash
 git clone https://github.com/StealthByte0/Shikata_Inventory.git && cd Shikata_Inventory

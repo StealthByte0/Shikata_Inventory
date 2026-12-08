@@ -161,7 +161,7 @@ actualizar() {
 
 wheels() {
   # Para instalar en un servidor SIN internet: corre esto en una máquina CON internet y la MISMA versión de Python
-  # y sistema que el servidor (o indícala: PY_VER=3.9 PLAT=manylinux2014_x86_64 bin/librerias.sh wheels), copia el
+  # y sistema que el servidor (o indícala: PY_VER=3.12 PLAT=manylinux2014_x86_64 bin/librerias.sh wheels), copia el
   # proyecto completo al servidor y ahí corre bin/instalar_ansible.sh (detecta vendor/wheels/ y no sale a internet).
   local extra=()
   [ -n "${PY_VER:-}" ] && extra+=(--python-version "$PY_VER" --only-binary=:all:)
