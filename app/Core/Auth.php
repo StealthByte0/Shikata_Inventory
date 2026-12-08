@@ -22,7 +22,7 @@ class Auth
     private const IP_VENTANA_MIN = 15;
 
     /** Rutas sin sesión */
-    private const PUBLICAS = ['/login', '/instalar', '/idioma'];
+    private const PUBLICAS = ['/login', '/instalar', '/idioma', '/sso/entrar', '/sso/regreso'];
     /** Rutas que exigen admin (prefijo) */
     private const SOLO_ADMIN = ['/admin'];
     /** GET que cambian algo o lanzan trabajo: exigen operador */
@@ -109,6 +109,8 @@ class Auth
         $u = DB::one('SELECT * FROM app_usuarios WHERE usuario = ?', [$usuario]);
         if (!$u) { password_verify($pass, password_hash('sin-usuario', PASSWORD_DEFAULT)); /* mismo costo que un usuario real */ self::log(null, $usuario, 'login_falla', 'no existe'); return $generico; }
         if (!(int) $u['activo']) { self::log($u['id'], $u['usuario'], 'login_falla', 'inactivo'); return $generico; }
+        // Los usuarios que vienen del SSO no tienen contraseña en Shikata: solo entran por su proveedor
+        if (($u['origen'] ?? 'local') === 'sso') { self::log($u['id'], $u['usuario'], 'login_falla', 'usuario SSO por login local'); return $generico; }
         if ($u['bloqueado_hasta'] && strtotime($u['bloqueado_hasta']) > time()) {
             self::log($u['id'], $u['usuario'], 'login_falla', 'bloqueado');
             return 'Cuenta bloqueada por intentos fallidos. Intenta después de las ' . date('H:i', strtotime($u['bloqueado_hasta'])) . '.';
@@ -127,15 +129,21 @@ class Auth
         }
         if (password_needs_rehash($u['pass_hash'], PASSWORD_DEFAULT))
             DB::run('UPDATE app_usuarios SET pass_hash = ? WHERE id = ?', [password_hash($pass, PASSWORD_DEFAULT), $u['id']]);
+        self::abrirSesion($u, 'login_ok');
+        return null;
+    }
+
+    /** Deja al usuario dentro (login local o SSO): nuevo ID de sesión, marcas de tiempo y huella de contraseña */
+    public static function abrirSesion(array $u, string $evento, ?string $detalle = null): void
+    {
         DB::run("UPDATE app_usuarios SET intentos = 0, bloqueado_hasta = NULL, ultimo_acceso = datetime('now','localtime') WHERE id = ?", [$u['id']]);
         session_regenerate_id(true);
         $_SESSION['uid'] = (int) $u['id'];
         $_SESSION['visto'] = time();
         $_SESSION['inicio'] = time();
         $_SESSION['ph'] = self::huellaPass($u['pass_hash']);
-        unset($_SESSION['csrf']);
-        self::log($u['id'], $u['usuario'], 'login_ok');
-        return null;
+        unset($_SESSION['csrf'], $_SESSION['sso']);
+        self::log((int) $u['id'], $u['usuario'], $evento, $detalle);
     }
 
     /** Huella corta del hash de la contraseña: si cambia, la sesión deja de valer */

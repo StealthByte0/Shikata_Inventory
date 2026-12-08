@@ -17,6 +17,10 @@
         <div id="atlCaps" class="atl-caps" hidden><i class="bi bi-capslock-fill"></i> Bloq Mayús está activado</div>
         <button type="submit" class="btn btn-primary w-100 atl-entrar mt-3">Acceder a SHIKATA <i class="bi bi-arrow-right ms-1"></i></button>
       </form>
+      <?php $sso = App\Services\Sso::config(); if (App\Services\Sso::habilitado($sso)): ?>
+        <div class="d-flex align-items-center gap-2 my-3 text-body-secondary small"><hr class="flex-grow-1 m-0"><span>o</span><hr class="flex-grow-1 m-0"></div>
+        <a class="btn btn-outline-primary w-100" href="/sso/entrar"><i class="bi bi-person-badge me-1"></i><?= e($sso['nombre_boton']) ?></a>
+      <?php endif ?>
       <p class="atl-ayuda"><i class="bi bi-question-circle"></i> ¿Olvidaste tu contraseña? Pídele a un administrador que te genere una temporal.</p>
     </div>
 <?php require __DIR__ . '/_auth_foot.php';

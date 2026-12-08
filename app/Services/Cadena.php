@@ -74,7 +74,7 @@ class Cadena
         while ($x = $st->fetch()) {
             if ($x['sello'] === null) { $r['sin_sello']++; continue; }
             $id = (int) $x['id'];
-            if ($esperado !== null && $id !== $esperado) $r['faltan'][] = $esperado === $id - 1 ? "#$esperado" : "#$esperado–#" . ($id - 1);
+            if ($esperado !== null && $id !== $esperado) $r['faltan'][] = $esperado === $id - 1 ? "#$esperado" : "#{$esperado}–#" . ($id - 1);
             if (!hash_equals(self::firma($prev, $x, $cols), (string) $x['sello'])) $r['alterados'][] = $id;
             $prev = (string) $x['sello']; $esperado = $id + 1; $r['sellados']++; $r['ultimo'] = $id;
         }

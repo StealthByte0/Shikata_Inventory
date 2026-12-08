@@ -34,6 +34,9 @@
         <button class="btn btn-primary mt-3"><i class="bi bi-check2 me-1"></i>Guardar</button>
       </form>
     </div>
+    <?php if (($u['origen'] ?? 'local') === 'sso'): ?>
+    <div class="atl-card mb-4" id="password"><div class="p-3 small"><i class="bi bi-person-badge me-1"></i>Entras con <b>inicio de sesión único (SSO)</b>: tu contraseña y tu MFA se administran en el proveedor de identidad de tu empresa, no en Shikata.</div></div>
+    <?php else: ?>
     <div class="atl-card mb-4" id="password">
       <div class="card-header"><i class="bi bi-shield-lock me-2"></i>Cambiar contraseña
         <?php if ((int) $u['cambiar_pass']): ?><span class="badge text-bg-warning ms-2">obligatorio: tienes una contraseña temporal</span><?php endif ?></div>
@@ -49,6 +52,7 @@
         <button class="btn btn-primary mt-3"><i class="bi bi-key me-1"></i>Cambiar contraseña</button>
       </form>
     </div>
+    <?php endif ?>
     <div class="atl-card">
       <div class="card-header"><i class="bi bi-clock-history me-2"></i>Mi actividad reciente</div>
       <div class="table-responsive"><table class="table table-sm mb-0">

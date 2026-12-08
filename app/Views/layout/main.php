@@ -45,6 +45,7 @@ $menu = [
         ['/admin/cuentas', 'Cuentas', 'buildings', 'admin'],
         ['/admin/ambientes', 'Ambientes', 'layers', 'admin'],
         ['/admin/usuarios', 'Usuarios y roles', 'people', 'admin'],
+        ['/admin/sso', 'Inicio de sesión único (SSO)', 'person-badge', 'admin'],
         ['/admin/cripto', 'Respaldos cifrados', 'safe', 'admin'],
         ['/admin/bitacora', 'Bitácora', 'clock-history', 'admin'],
         ['/admin/integridad', 'Integridad de registros', 'patch-check', 'admin'],

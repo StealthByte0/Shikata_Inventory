@@ -591,3 +591,14 @@ CREATE TABLE IF NOT EXISTS alertas_envios (
     cuenta_id INTEGER, corrida_id INTEGER, n_cambios INTEGER, ok INTEGER, error TEXT,
     fecha TEXT DEFAULT (datetime('now','localtime'))
 );
+
+-- Inicio de sesión único (OpenID Connect). Una sola fila (id = 1). Viene deshabilitado. client_secret va CIFRADO (sodium).
+CREATE TABLE IF NOT EXISTS sso_config (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    habilitado INTEGER NOT NULL DEFAULT 0,
+    nombre_boton TEXT, emisor TEXT, client_id TEXT, client_secret TEXT, scopes TEXT,
+    claim_usuario TEXT, claim_nombre TEXT, claim_correo TEXT, claim_grupos TEXT,
+    grupos_admin TEXT, grupos_operador TEXT, grupos_consulta TEXT, rol_defecto TEXT,
+    crear_usuarios INTEGER NOT NULL DEFAULT 1, cuentas TEXT, dominios TEXT, url_base TEXT, proxy TEXT, ca_pem TEXT,
+    actualizado_por TEXT, actualizado_en TEXT
+);

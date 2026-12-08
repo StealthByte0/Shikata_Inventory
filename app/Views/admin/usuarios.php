@@ -30,7 +30,7 @@
       $bloq = $f['bloqueado_hasta'] && strtotime($f['bloqueado_hasta']) > time(); $soyYo = (int) $f['id'] === (int) $yo['id']; ?>
       <tr class="<?= $f['activo'] ? '' : 'opacity-50' ?>">
         <td><div class="d-flex align-items-center gap-2"><?= avatar($f) ?>
-          <div class="lh-sm"><b><?= e($f['nombre']) ?></b><?= $soyYo ? ' <span class="badge text-bg-light border">tú</span>' : '' ?><br><small class="text-body-secondary"><?= e($f['usuario']) ?><?= $f['correo'] ? ' · ' . e($f['correo']) : '' ?></small></div></div></td>
+          <div class="lh-sm"><b><?= e($f['nombre']) ?></b><?= $soyYo ? ' <span class="badge text-bg-light border">tú</span>' : '' ?><?= ($f['origen'] ?? 'local') === 'sso' ? ' <span class="badge text-bg-info" title="Entra con inicio de sesión único">SSO</span>' : '' ?><br><small class="text-body-secondary"><?= e($f['usuario']) ?><?= $f['correo'] ? ' · ' . e($f['correo']) : '' ?></small></div></div></td>
         <td><span class="atl-rol <?= e($f['rol']) ?>"><i class="bi bi-<?= $ico[$f['rol']] ?>"></i><?= e(Auth::ROLES[$f['rol']][0]) ?></span></td>
         <td><?php if (!$f['activo']): ?><span class="badge text-bg-secondary">Inactivo</span>
             <?php elseif ($bloq): ?><span class="badge text-bg-danger" title="hasta <?= fecha($f['bloqueado_hasta'], true) ?>"><i class="bi bi-lock"></i> Bloqueado</span>
@@ -40,8 +40,8 @@
         <td class="nowrap"><?= fecha($f['creado_en']) ?><?= $f['creador'] ? '<br><small class="text-body-secondary">por ' . e($f['creador']) . '</small>' : '' ?></td>
         <td class="text-end nowrap">
           <a class="btn btn-sm btn-outline-secondary" href="/admin/usuarios/editar?id=<?= $f['id'] ?>" title="Editar"><i class="bi bi-pencil"></i></a>
-          <form method="post" action="/admin/usuarios/reset" class="d-inline" data-confirma="¿Generar una contraseña temporal nueva para <?= e($f['usuario']) ?>? La actual dejará de servir."><?= csrf_field() ?><input type="hidden" name="id" value="<?= $f['id'] ?>">
-            <button class="btn btn-sm btn-outline-secondary" title="Contraseña temporal / desbloquear"><i class="bi bi-key"></i></button></form>
+          <?php if (($f['origen'] ?? 'local') !== 'sso'): ?><form method="post" action="/admin/usuarios/reset" class="d-inline" data-confirma="¿Generar una contraseña temporal nueva para <?= e($f['usuario']) ?>? La actual dejará de servir."><?= csrf_field() ?><input type="hidden" name="id" value="<?= $f['id'] ?>">
+            <button class="btn btn-sm btn-outline-secondary" title="Contraseña temporal / desbloquear"><i class="bi bi-key"></i></button></form><?php endif ?>
           <?php if (!$soyYo): ?>
           <form method="post" action="/admin/usuarios/estado" class="d-inline" data-confirma="¿<?= $f['activo'] ? 'Desactivar' : 'Activar' ?> a <?= e($f['usuario']) ?>?"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $f['id'] ?>">
             <button class="btn btn-sm <?= $f['activo'] ? 'btn-outline-danger' : 'btn-outline-success' ?>" title="<?= $f['activo'] ? 'Desactivar' : 'Activar' ?>"><i class="bi bi-<?= $f['activo'] ? 'person-x' : 'person-check' ?>"></i></button></form>

@@ -28,6 +28,7 @@ class PerfilController extends Controller
     public function password(): void
     {
         $u = Auth::usuario();
+        if (($u['origen'] ?? 'local') === 'sso') { flash('Tu usuario entra por SSO: la contraseña se cambia en tu proveedor de identidad.', 'error'); $this->redirect('perfil'); }
         $actual = (string) ($_POST['actual'] ?? ''); $p1 = (string) ($_POST['password'] ?? ''); $p2 = (string) ($_POST['password2'] ?? '');
         $err = !password_verify($actual, $u['pass_hash']) ? 'La contraseña actual no es correcta.'
              : ($p1 !== $p2 ? 'Las contraseñas nuevas no coinciden.'

@@ -80,6 +80,7 @@ class AdminController extends Controller
         $yo = Auth::usuario();
         $u = DB::one('SELECT * FROM app_usuarios WHERE id = ?', [$this->id()]);
         if (!$u) $this->redirect('admin/usuarios');
+        if (($u['origen'] ?? 'local') === 'sso') { flash("{$u['usuario']} entra por SSO: su contraseña se administra en el proveedor de identidad.", 'error'); $this->redirect('admin/usuarios'); }
         $tmp = self::passTemporal();
         DB::run("UPDATE app_usuarios SET pass_hash = ?, cambiar_pass = 1, intentos = 0, bloqueado_hasta = NULL, actualizado_en = datetime('now','localtime') WHERE id = ?",
             [password_hash($tmp, PASSWORD_DEFAULT), $u['id']]);

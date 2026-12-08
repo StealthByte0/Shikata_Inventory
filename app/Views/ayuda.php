@@ -6,7 +6,7 @@
   <a href="#uuid">Cómo se arma cada servidor</a><a href="#editar">Editar y fijar datos</a><a href="#sinacceso">Sin acceso</a><a href="#clasificar">Appliances, templates y no administradas</a>
   <a href="#gcp">Google Cloud: conexión</a><a href="#gcpscan">Google Cloud: escaneo por IAP</a><a href="#gcpvms">VMs en GCP</a><a href="#reportes">Reportes Excel</a><a href="#grupos">Grupos de aplicación</a><a href="#vigilancia">Vigilancia de cambios</a><a href="#campanita">Notificaciones</a><a href="#csd">Cumplimiento CSD</a><a href="#tablero">Tablero y gráficas</a><a href="#estandares">Estándares CSD / CIS</a><a href="#openscap">OpenSCAP</a><a href="#cis">Aplicar CIS</a><a href="#cve">Vulnerabilidades (CVE)</a><a href="#accesos">Cuentas y sudo</a><a href="#sudoauditor">sudo-auditor</a><a href="#postcuantico">Preparación postcuántica</a><a href="#respaldos">Respaldos cifrados</a><a href="#firmas">Firma de reportes</a><a href="#descubrimiento">Software descubierto</a><a href="#salud">Healthcheck</a><a href="#programaciones">Programaciones</a><a href="#ambientes">Ambientes</a>
   <a href="#errores">Errores comunes</a><a href="#roles">Cuentas y roles</a>
-  <a href="#seguridad">Seguridad</a><a href="#instalar">Instalación y sin internet</a><a href="#librerias">Librerías y vulnerabilidades</a><a href="#tls">HTTPS postcuántico</a>
+  <a href="#seguridad">Seguridad</a><a href="#sso">Inicio de sesión único (SSO)</a><a href="#instalar">Instalación y sin internet</a><a href="#librerias">Librerías y vulnerabilidades</a><a href="#tls">HTTPS postcuántico</a>
   <hr><button class="btn btn-outline-primary btn-sm w-100" onclick="Object.keys(localStorage).filter(k=>k.startsWith('atl-tour:')).forEach(k=>localStorage.removeItem(k));location.href='/'"><i class="bi bi-arrow-counterclockwise me-1"></i>Volver a ver los recorridos</button>
 </div></div>
 <div class="col-lg-9"><div class="atl-card p-4 atl-manual">
@@ -364,6 +364,21 @@ Si la máquina estuvo apagada no se acumulan las que se perdieron: corre en el s
   <li><b>Librerías:</b> <code>bin/librerias.sh revisar</code> corre <code>npm audit</code> y <code>pip-audit</code> (requiere internet). Al 2026-12-08: 0 vulnerabilidades conocidas.</li>
 </ul>
 <div class="alert alert-warning small"><b>Lo que depende de cómo se instala:</b> el servidor de PHP integrado (<code>php -S</code>) es para uso local: déjalo escuchando solo en <code>127.0.0.1</code>. Para que otros entren por la red usa Apache o nginx con PHP-FPM y <a href="#tls">HTTPS</a>. Protege la máquina donde vive Shikata: quien tenga su usuario del sistema tiene la llave maestra. Haz <a href="#respaldos">respaldos cifrados</a>.</div>
+
+<h5 id="sso"><i class="bi bi-person-badge me-2"></i>Inicio de sesión único (SSO)</h5>
+<p>Shikata puede delegar el inicio de sesión en el proveedor de identidad de la empresa con <b>OpenID Connect</b> (Microsoft Entra ID, Okta, Google Workspace, Keycloak, Authentik…). El usuario pulsa «Entrar con SSO» en el login, se autentica en su proveedor (con el MFA que este exija) y regresa a Shikata ya dentro. <b>Viene deshabilitado</b>: lo configura un administrador en <a href="/admin/sso">Administración → Inicio de sesión único</a>.</p>
+<?= $paso(1, 'Registra Shikata en el proveedor', 'Crea una aplicación web («App registration» en Entra ID, «client» en Keycloak) con la URL de regreso <code>https://&lt;tu-shikata&gt;/sso/regreso</code>. Te da un <b>client ID</b> y un <b>client secret</b>. Haz que el token incluya los grupos (en Entra ID: «Token configuration → Add groups claim»; manda los IDs de grupo).') ?>
+<?= $paso(2, 'Llena la configuración', '<b>Emisor</b> (issuer) del proveedor, client ID, secret y la <b>URL pública de Shikata</b> (debe ser https). En «Usuarios y roles» pon qué grupos del proveedor son Administrador, Operador o Consulta, y a qué cuentas se asigna un usuario nuevo.') ?>
+<?= $paso(3, 'Prueba y habilita', '«Probar conexión con el proveedor» baja su configuración y sus llaves sin iniciar sesión. Al marcar «Habilitar» y guardar se vuelve a probar: si el proveedor no contesta, queda deshabilitado. Desde ese momento aparece el botón en el login.') ?>
+<ul>
+  <li><b>Roles:</b> salen de los grupos en cada inicio de sesión (gana el más alto). Si sacas a alguien del grupo, a la siguiente entrada baja de rol o ya no entra. Sin grupo, no entra (salvo que elijas un rol por defecto).</li>
+  <li><b>Usuarios:</b> se crean solos la primera vez (si lo permites) y se marcan <span class="badge text-bg-info">SSO</span> en Usuarios y roles. No tienen contraseña en Shikata: no entran por el login local, no se les genera contraseña temporal y su contraseña se cambia en el proveedor. Para quitarle el acceso a alguien, desactívalo en Shikata o sácalo de los grupos.</li>
+  <li><b>Nunca toma una cuenta local:</b> si ya existe un usuario local con el mismo nombre, el SSO lo rechaza (si no, alguien podría entrar como ese usuario). Un administrador decide si lo renombra o lo borra.</li>
+  <li><b>Validación:</b> flujo «authorization code» con PKCE, state y nonce. El token se valida contra las llaves del proveedor (RS256/384/512, ES256/384; nunca «none» ni HS), con emisor, audiencia, vigencia y nonce. Probado contra firmas falsas, tokens de otra aplicación, nonce robado, tokens vencidos y respuestas de otro navegador.</li>
+  <li><b>Emergencia:</b> el login con usuario y contraseña de Shikata sigue funcionando: deja al menos un administrador local por si el proveedor se cae.</li>
+  <li><b>Red:</b> Shikata tiene que llegar al proveedor (directo o con el proxy de la configuración). Si hay inspección SSL o el proveedor usa una CA interna, pega esa CA en «Red».</li>
+  <li>Todo queda en la bitácora: <code>sso_alta</code>, <code>sso_rol</code>, <code>sso_falla</code> (con el motivo), <code>sso_config</code> y los <code>login_ok</code> con detalle «SSO».</li>
+</ul>
 
 <h5 id="instalar"><i class="bi bi-tools me-2"></i>Instalación, requisitos y uso sin internet (quien administra Shikata)</h5>
 <p>Shikata corre en un servidor dedicado, <b>incluso sin salida a internet</b>: todo lo que usa el navegador (Bootstrap, jQuery, iconos, fuentes, tablas) va dentro del proyecto en
