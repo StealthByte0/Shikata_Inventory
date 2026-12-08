@@ -361,7 +361,7 @@ class Csd
     public static function medibles(int $cuenta): array
     {
         $r = []; $ctxAmb = Ambientes::contexto($cuenta); $e = self::$est ? self::eid() : 0;
-        foreach (DB::all("SELECT s.*, v.datacenter, v.cluster, v.vcenter_id, v.nombre vm, v.power vm_power, v.desaparecida_en vm_fuera, g.estado g_estado, g.id g_id, g.nombre g_nombre, g.proyecto g_proyecto, g.zona g_zona, g.ambiente g_ambiente, g.conexion_id g_con,
+        foreach (DB::all("SELECT s.*, v.datacenter, v.cluster, v.vcenter_id, v.nombre vm, v.power vm_power, v.desaparecida_en vm_fuera, v.marca vm_marca, g.estado g_estado, g.id g_id, g.nombre g_nombre, g.proyecto g_proyecto, g.zona g_zona, g.ambiente g_ambiente, g.conexion_id g_con,
                     cr.nombre cred, cr.activo cred_activa,
                     (SELECT m.pct FROM csd_mediciones m WHERE m.servidor_id = s.id AND m.estandar_id = $e AND m.estado = 'ok' ORDER BY m.id DESC LIMIT 1) ult_pct,
                     (SELECT m.fecha FROM csd_mediciones m WHERE m.servidor_id = s.id AND m.estandar_id = $e ORDER BY m.id DESC LIMIT 1) ult_fecha
@@ -374,6 +374,8 @@ class Csd
             $s['amb'] = Ambientes::resolver($s, $ctxAmb);
             $s['prod'] = $s['amb']['protegido'];
             $s['motivo'] = match (true) {
+                // Clasificada a mano como appliance o template (Servidores / Sin acceso): no se toca
+                !empty($s['vm_marca']) => 'Clasificada como ' . strtolower(Marcas::CLASES[$s['vm_marca']][0] ?? $s['vm_marca']),
                 // Apagada según VMware o GCP: no se intenta (Ansible no llegaría y quedaría como error)
                 $s['g_id'] && in_array($s['g_estado'], ['TERMINATED', 'STOPPED', 'SUSPENDED'], true) => 'Apagada en GCP',
                 !$s['g_id'] && $s['vm_id'] && $s['vm'] && !$s['vm_fuera'] && $s['vm_power'] !== 'poweredOn' => 'Apagada en VMware',
@@ -502,7 +504,7 @@ class Csd
                 foreach ($hosts as &$hh) if (isset($hh['ansible_ssh_common_args']) && !str_contains($hh['ansible_ssh_common_args'], 'NumberOfPasswordPrompts')) $hh['ansible_ssh_common_args'] .= ' -o NumberOfPasswordPrompts=1'; unset($hh);
                 // Ojo: nada de ansible_become en el inventario: como variable manda sobre el «become: false» de las tareas que v5 corre en Shikata
                 $inv = "$dir/inv_$credId.json"; $old = umask(0077);
-                file_put_contents($inv, json_encode(['all' => ['hosts' => $hosts, 'vars' => $vars]]));
+                file_put_contents($inv, Conexion::inventario(['all' => ['hosts' => $hosts, 'vars' => $vars]]));
                 file_put_contents("$dir/extra.yml", $extra);
                 umask($old);
                 $log("Credencial «{$c['nombre']}» ({$c['usuario']}): " . count($hosts) . ' servidor(es)…');

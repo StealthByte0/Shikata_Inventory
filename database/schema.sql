@@ -533,3 +533,61 @@ CREATE TABLE IF NOT EXISTS firmas (
     fecha TEXT NOT NULL, mensaje TEXT NOT NULL, firma_mldsa TEXT, firma_ed25519 TEXT NOT NULL, llave TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_firmas_sha ON firmas (sha256);
+
+-- Grupos de aplicación: servidores que forman un mismo aplicativo (web, app, BD…). Un servidor puede estar en varios grupos.
+CREATE TABLE IF NOT EXISTS grupos_app (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cuenta_id INTEGER NOT NULL REFERENCES cuentas(id) ON DELETE CASCADE,
+    nombre TEXT NOT NULL,
+    descripcion TEXT,
+    responsable TEXT,                 -- dueño o equipo del aplicativo
+    criticidad TEXT,                  -- alta / media / baja
+    color TEXT,
+    creado_por TEXT,
+    creado_en TEXT DEFAULT (datetime('now','localtime')),
+    actualizado_en TEXT,
+    UNIQUE (cuenta_id, nombre)
+);
+CREATE TABLE IF NOT EXISTS grupo_app_servidores (
+    grupo_id INTEGER NOT NULL REFERENCES grupos_app(id) ON DELETE CASCADE,
+    servidor_id INTEGER NOT NULL REFERENCES servidores(id) ON DELETE CASCADE,
+    rol TEXT,                         -- web / app / bd / batch / otro (libre)
+    agregado_por TEXT,
+    agregado_en TEXT DEFAULT (datetime('now','localtime')),
+    PRIMARY KEY (grupo_id, servidor_id)
+);
+CREATE INDEX IF NOT EXISTS ix_grupo_app_srv ON grupo_app_servidores (servidor_id);
+
+-- 2026-12-08: eventos de VMs leídos del vCenter en cada barrido (quién hizo qué, también entre dos barridos)
+CREATE TABLE IF NOT EXISTS eventos_vmware (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cuenta_id INTEGER NOT NULL REFERENCES cuentas(id) ON DELETE CASCADE,
+    vcenter_id INTEGER NOT NULL, corrida_id INTEGER,
+    evento_key INTEGER NOT NULL, tipo TEXT NOT NULL, fecha TEXT NOT NULL,   -- fecha local
+    usuario TEXT, vm_moref TEXT, vm_id INTEGER, vm_nombre TEXT, antes TEXT, despues TEXT, mensaje TEXT,
+    sello TEXT,
+    UNIQUE (vcenter_id, evento_key)
+);
+CREATE INDEX IF NOT EXISTS ix_ev_vm_cuenta ON eventos_vmware (cuenta_id, fecha);
+CREATE INDEX IF NOT EXISTS ix_ev_vm_vm ON eventos_vmware (vcenter_id, vm_moref, fecha);
+
+-- 2026-12-08: alertas de cambios por correo (SMTP) o webhook (Teams / genérico)
+CREATE TABLE IF NOT EXISTS alertas_canales (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cuenta_id INTEGER NOT NULL REFERENCES cuentas(id) ON DELETE CASCADE,
+    nombre TEXT NOT NULL, tipo TEXT NOT NULL,          -- teams / webhook / correo
+    destino TEXT,                                       -- correos separados por coma (correo)
+    secreto TEXT,                                       -- cifrado: URL del webhook o contraseña SMTP
+    config TEXT,                                        -- JSON: smtp_host, smtp_puerto, smtp_tls, smtp_usuario, remitente, proxy
+    tipos TEXT,                                         -- JSON: tipos de cambio que avisan
+    apagadas_solo_prod INTEGER NOT NULL DEFAULT 1,
+    activo INTEGER NOT NULL DEFAULT 1,
+    ultimo_envio TEXT, ultimo_error TEXT,
+    creado_por TEXT, creado_en TEXT DEFAULT (datetime('now','localtime'))
+);
+CREATE TABLE IF NOT EXISTS alertas_envios (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    canal_id INTEGER REFERENCES alertas_canales(id) ON DELETE CASCADE,
+    cuenta_id INTEGER, corrida_id INTEGER, n_cambios INTEGER, ok INTEGER, error TEXT,
+    fecha TEXT DEFAULT (datetime('now','localtime'))
+);

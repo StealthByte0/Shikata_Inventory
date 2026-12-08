@@ -363,7 +363,7 @@ class Recoleccion
         }
         $inv = "$dir/$tag.inv.json";
         $old = umask(0077);
-        file_put_contents($inv, json_encode(['all' => ['hosts' => $hosts, 'vars' => $vars]]));
+        file_put_contents($inv, Conexion::inventario(['all' => ['hosts' => $hosts, 'vars' => $vars]]));
         umask($old);
         $cmd = [Config::get('ansible_playbook'), '-i', $inv, BASE_PATH . '/ansible/recolectar.yml'];
         $dbg = getenv('ATALAYA_DEBUG');   // ruta de un archivo: guarda la salida de Ansible con -vvvv (diagnóstico)

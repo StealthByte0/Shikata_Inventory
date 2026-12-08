@@ -33,7 +33,10 @@ class PerfilController extends Controller
              : ($p1 !== $p2 ? 'Las contraseñas nuevas no coinciden.'
              : (password_verify($p1, $u['pass_hash']) ? 'La nueva contraseña debe ser distinta a la actual.' : Auth::validarPass($p1, $u['usuario'])));
         if ($err) { flash($err, 'error'); $this->redirect('perfil'); }
-        DB::run("UPDATE app_usuarios SET pass_hash = ?, cambiar_pass = 0, actualizado_en = datetime('now','localtime') WHERE id = ?", [password_hash($p1, PASSWORD_DEFAULT), $u['id']]);
+        $nuevo = password_hash($p1, PASSWORD_DEFAULT);
+        DB::run("UPDATE app_usuarios SET pass_hash = ?, cambiar_pass = 0, actualizado_en = datetime('now','localtime') WHERE id = ?", [$nuevo, $u['id']]);
+        session_regenerate_id(true);
+        $_SESSION['ph'] = \App\Core\Auth::huellaPass($nuevo);   // esta sesión sigue; las demás del usuario se cierran solas
         Auth::log((int) $u['id'], $u['usuario'], 'cambio_pass');
         session_regenerate_id(true);
         flash('Contraseña actualizada.', 'ok');
@@ -93,5 +96,19 @@ class PerfilController extends Controller
         $d = BASE_PATH . '/storage/avatars';
         if (!is_dir($d)) mkdir($d, 0750, true);
         return $d;
+    }
+
+    /** La campanita se abrió: lo que había queda como leído */
+    public function notificacionesVistas(): void
+    {
+        \App\Services\Notificaciones::marcarVistas();
+        $this->json(['ok' => true]);
+    }
+
+    /** Limpiar: se ocultan las de este usuario hasta ahora (a los demás les siguen saliendo) */
+    public function notificacionesLimpiar(): void
+    {
+        \App\Services\Notificaciones::limpiar();
+        $this->json(['ok' => true]);
     }
 }

@@ -7,14 +7,26 @@ Entrada (stdin, JSON):
    "bastion": null | {"modo": "alias", "alias": "jump"}
                    | {"modo": "manual", "host": "...", "puerto": 22, "usuario": "...", "auth": "llave"|"password",
                       "password": "...", "llave_path": "/ruta", "passphrase": "..."},
-   "known_hosts": "/ruta/known_hosts", "tmp": "/ruta/tmp", "solo_probar": false}
-Salida (stdout, JSON): {"ok": true, "version": "...", "vms": [...]} o {"ok": false, "error": "..."}
+   "known_hosts": "/ruta/known_hosts", "tmp": "/ruta/tmp", "solo_probar": false,
+   "eventos_desde": "2026-01-01T00:00:00Z" | null}
+Salida (stdout, JSON): {"ok": true, "version": "...", "vms": [...], "eventos": [...] | null, "eventos_error": null | "...",
+                        "permisos": {"usuario": "...", "extra": [...], "error": null}} o {"ok": false, "error": "..."}
+Eventos: solo los de VMs (creación, borrado, encendido/apagado, renombre, reconfiguración, migración) desde
+«eventos_desde», para saber QUIÉN hizo cada cambio y ver lo que pasó entre dos barridos.
+Permisos: los privilegios de la cuenta en la raíz y en cada datacenter; «extra» = todo lo que no sea de solo lectura.
 """
 import base64, http.cookiejar, ipaddress, json, os, socket, ssl, subprocess, sys, time, urllib.error, urllib.request
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
 
 NS = '{urn:vim25}'
+XSI = '{http://www.w3.org/2001/XMLSchema-instance}type'
+# Eventos de VM que interesan (los DRS/vMotion automáticos no: serían ruido)
+EVENTOS_VM = ['VmCreatedEvent', 'VmClonedEvent', 'VmDeployedEvent', 'VmRegisteredEvent', 'VmRemovedEvent', 'VmRenamedEvent',
+              'VmPoweredOnEvent', 'VmPoweredOffEvent', 'VmSuspendedEvent', 'VmResettingEvent', 'VmGuestShutdownEvent',
+              'VmGuestRebootEvent', 'VmReconfiguredEvent', 'VmMigratedEvent', 'VmRelocatedEvent', 'VmUuidChangedEvent']
+# Privilegios que no cambian nada (un rol «Read-only» de vCenter solo tiene estos)
+PRIV_LECTURA = {'System.Anonymous', 'System.View', 'System.Read'}
 PROPS_VM = ['name', 'runtime.powerState', 'guest.hostName', 'guest.ipAddress', 'guest.net', 'config.uuid',
             'config.instanceUuid', 'config.guestFullName', 'guest.guestFullName', 'guest.toolsRunningStatus',
             'config.template', 'runtime.host', 'config.hardware.numCPU', 'config.hardware.memoryMB', 'config.version']
@@ -119,6 +131,7 @@ class VC:
         rv = sc.find(f'.//{NS}returnval')
         g = lambda t: rv.find(f'{NS}{t}').text
         self.root, self.pc, self.vm = g('rootFolder'), g('propertyCollector'), g('viewManager')
+        self.em = rv.findtext(f'{NS}eventManager'); self.am = rv.findtext(f'{NS}authorizationManager')
         sm = g('sessionManager')
         about = rv.find(f'{NS}about')
         self.version = f"{about.findtext(NS + 'fullName')}" if about is not None else '?'
@@ -155,6 +168,51 @@ class VC:
             tok = rv.findtext(f'{NS}token')
             if not tok: break
             r = self.soap(f'<ContinueRetrievePropertiesEx><_this type="PropertyCollector">{self.pc}</_this><token>{tok}</token></ContinueRetrievePropertiesEx>')
+        return out
+
+
+    def usuario_sesion(self):
+        r = self.soap(f'<RetrievePropertiesEx><_this type="PropertyCollector">{self.pc}</_this><specSet><propSet><type>SessionManager</type>'
+                      f'<pathSet>currentSession</pathSet></propSet><objectSet><obj type="SessionManager">{self.sm}</obj></objectSet></specSet><options/></RetrievePropertiesEx>')
+        return r.findtext(f'.//{NS}userName')
+
+    def permisos(self, entidades):
+        """Privilegios de la cuenta del barrido en cada entidad; devuelve los que no son de solo lectura."""
+        u = self.usuario_sesion()
+        ents = ''.join(f'<entities type="{t}">{mo}</entities>' for t, mo in entidades)
+        r = self.soap(f'<FetchUserPrivilegeOnEntities><_this type="AuthorizationManager">{self.am}</_this>{ents}'
+                      f'<userName>{escape(u or "")}</userName></FetchUserPrivilegeOnEntities>', 60)
+        privs = {p.text for p in r.iter(f'{NS}privileges') if p.text}
+        return {'usuario': u, 'total': len(privs), 'extra': sorted(privs - PRIV_LECTURA), 'error': None}
+
+    def eventos(self, desde, maximo=20000):
+        """Eventos de VMs desde «desde» (ISO UTC), en páginas de 1000 con un EventHistoryCollector que se destruye al final."""
+        tipos = ''.join(f'<eventTypeId>{t}</eventTypeId>' for t in EVENTOS_VM)
+        r = self.soap(f'<CreateCollectorForEvents><_this type="EventManager">{self.em}</_this><filter>'
+                      f'<time><beginTime>{escape(desde)}</beginTime></time>{tipos}</filter></CreateCollectorForEvents>', 120)
+        col = r.findtext(f'.//{NS}returnval')
+        out = []
+        try:
+            # El collector nace parado DESPUÉS de su «latest page»: sin rebobinar, ReadNextEvents se salta lo más reciente
+            self.soap(f'<RewindCollector><_this type="EventHistoryCollector">{col}</_this></RewindCollector>', 60)
+            while len(out) < maximo:
+                r = self.soap(f'<ReadNextEvents><_this type="EventHistoryCollector">{col}</_this><maxCount>1000</maxCount></ReadNextEvents>', 120)
+                lote = r.findall(f'.//{NS}returnval')
+                if not lote: break
+                for e in lote:
+                    vm = e.find(f'{NS}vm')
+                    out.append({
+                        'key': int(e.findtext(f'{NS}key') or 0), 'tipo': e.get(XSI) or '?', 'fecha': e.findtext(f'{NS}createdTime'),
+                        'usuario': e.findtext(f'{NS}userName') or None,
+                        'vm_moref': vm.findtext(f'{NS}vm') if vm is not None else None,
+                        'vm_nombre': vm.findtext(f'{NS}name') if vm is not None else None,
+                        'antes': e.findtext(f'{NS}oldName'), 'despues': e.findtext(f'{NS}newName'),
+                        'mensaje': (e.findtext(f'{NS}fullFormattedMessage') or '')[:500],
+                    })
+                if len(lote) < 1000: break
+        finally:
+            try: self.soap(f'<DestroyCollector><_this type="EventHistoryCollector">{col}</_this></DestroyCollector>', 30)
+            except Exception: pass
         return out
 
 
@@ -197,7 +255,11 @@ def main():
         clusters = {mo: txt(p.get('name')) for mo, p in vc.objetos(cv, 'ComputeResource', ['name'])}
         vms = []
         dv = vc.vista(vc.root, 'Datacenter')
-        for dc_mo, dp in vc.objetos(dv, 'Datacenter', ['name']):
+        dcs = vc.objetos(dv, 'Datacenter', ['name'])
+        # Permisos de la cuenta (para avisar si no es de solo lectura). Si falla, el barrido sigue.
+        try: permisos = vc.permisos([('Folder', vc.root)] + [('Datacenter', mo) for mo, _ in dcs])
+        except Exception as e: permisos = {'usuario': None, 'total': None, 'extra': [], 'error': str(e)[:300]}
+        for dc_mo, dp in dcs:
             dc = txt(dp.get('name'))
             vv = vc.vista(dc_mo, 'VirtualMachine', 'Datacenter')
             for mo, p in vc.objetos(vv, 'VirtualMachine', PROPS_VM):
@@ -218,8 +280,12 @@ def main():
                     'ram_mb': int(txt(p.get('config.hardware.memoryMB')) or 0) or None,
                     'hw_version': txt(p.get('config.version')),
                 })
+        eventos, eventos_error = None, None
+        if cfg.get('eventos_desde'):
+            try: eventos = vc.eventos(cfg['eventos_desde'])
+            except Exception as e: eventos_error = str(e)[:300]
         vc.cerrar()
-        salir(True, version=vc.version, vms=vms)
+        salir(True, version=vc.version, vms=vms, eventos=eventos, eventos_error=eventos_error, permisos=permisos)
     except SystemExit:
         raise
     except Exception as e:

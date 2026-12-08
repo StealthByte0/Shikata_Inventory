@@ -2,7 +2,7 @@
 (function () {
   const fmt = s => { if (s == null) return '—'; s = Math.max(0, s | 0); const h = s / 3600 | 0, m = (s % 3600) / 60 | 0, x = s % 60;
     return (h ? h + ' h ' : '') + (h || m ? m + ' min ' : '') + (h ? '' : x + ' s'); };
-  const color = e => ({ terminada: 'success', fallida: 'danger', en_cola: 'secondary' }[e] || 'primary');
+  const color = e => ({ terminada: 'success', fallida: 'danger', cancelada: 'warning', en_cola: 'secondary' }[e] || 'primary');
 
   // Barra: con porcentaje si se conoce; si no, rayada y animada
   window.atlBarra = function (p, estado, alto) {
@@ -37,6 +37,7 @@
           + (p.total ? p.procesadas + ' / ' + p.total + ' VMs · ' + p.ok + ' recolectadas' : (p.fase || '')) + (p.eta ? ' · faltan ~' + fmt(p.eta) : '') + '</div>';
         const est = document.querySelector('[data-est-corrida="' + c.id + '"]');
         if (est) { est.className = 'badge text-bg-' + color(c.estado); est.textContent = c.estado; }
+        if (!['corriendo', 'en_cola'].includes(c.estado)) document.querySelector('[data-cancelar-corrida="' + c.id + '"]')?.remove();
       });
       const activo = r.some(x => x.estado === 'corriendo' || x.estado === 'en_cola');
       setTimeout(encabezado, activo ? 3000 : 15000);

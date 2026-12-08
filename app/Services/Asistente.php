@@ -37,7 +37,7 @@ class Asistente
         }
         if ($e = Recoleccion::disponible()) return $p(5, 'Falta instalar Ansible en el servidor de Shikata', 'Lo hace quien administra Shikata: sudo apt install python3-venv y luego bin/instalar_ansible.sh.', '/ayuda#instalar', 'Ver cómo', 'warning');
         if (!DB::val('SELECT 1 FROM servidores WHERE cuenta_id = ? LIMIT 1', [$id]))
-            return $p(5, 'Recolecta los datos del sistema operativo', 'Shikata entra a cada VM Linux encendida (probando cada IP con cada credencial) y arma el inventario por UUID. Te sugerimos empezar con pocas VMs desde «Sin acceso».', '/sin-acceso', 'Elegir VMs');
+            return $p(5, 'Recolecta los datos del sistema operativo', 'Shikata entra a cada VM Linux encendida (probando cada IP con el usuario que elijas) y arma el inventario por UUID. Te sugerimos empezar con pocas VMs desde «Sin acceso».', '/sin-acceso', 'Elegir VMs');
         $pend = count(Recoleccion::candidatas($id)) - (int) DB::val('SELECT COUNT(DISTINCT vm_id) FROM servidores WHERE cuenta_id = ? AND vm_id IS NOT NULL', [$id]);
         if ($pend > 0) return $p(6, "$pend VMs Linux aún sin inventario", 'Revisa por qué no entró (sin red o credencial rechazada) y reintenta.', '/sin-acceso', 'Ver sin acceso');
         return null;

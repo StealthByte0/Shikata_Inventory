@@ -101,7 +101,7 @@ class Tablero
         $dias = []; for ($i = 29; $i >= 0; $i--) $dias[date('Y-m-d', strtotime("-$i day"))] = date('d/m', strtotime("-$i day"));
         $val = array_fill_keys(array_keys($tipos), array_fill_keys(array_keys($dias), 0));
         foreach (DB::all("SELECT substr(inicio,1,10) d, tipo, COUNT(*) n FROM corridas WHERE cuenta_id = ? AND inicio >= date('now','localtime','-30 days') GROUP BY d, tipo", [$c]) as $x) {
-            $t = $x['tipo'] === 'completo' ? 'vmware' : $x['tipo'];
+            $t = in_array($x['tipo'], ['completo', 'barrido'], true) ? 'vmware' : $x['tipo'];
             if (isset($val[$t][$x['d']])) $val[$t][$x['d']] += (int) $x['n'];
         }
         return ['x' => array_values($dias), 'series' => array_map(fn($k) => ['nombre' => $tipos[$k], 'vals' => array_values($val[$k])], array_keys($tipos))];

@@ -9,7 +9,7 @@ class InventarioController extends Controller
     /** Columnas de la lista: VMware (lo que dice el vCenter) + SO (lo que dice el servidor) */
     private const SQL = "SELECT s.*, (SELECT group_concat(COALESCE(k.nombre, k.tipo), ', ') FROM cluster_nodos n JOIN clusters k ON k.id = n.cluster_id WHERE n.servidor_id = s.id) cluster_ha,
         (SELECT COALESCE(e.nombre, e.ip) FROM equipos_ip e WHERE e.servidor_id = s.id LIMIT 1) equipo_ip,
-        v.nombre vm, v.power, v.dns_name, v.ip_primaria, v.datacenter, v.cluster, v.os_vmware, v.bios_uuid, v.desaparecida_en
+        v.nombre vm, v.power, v.dns_name, v.ip_primaria, v.datacenter, v.cluster, v.os_vmware, v.bios_uuid, v.desaparecida_en, v.marca
         FROM servidores s LEFT JOIN vm_vmware v ON v.id = s.vm_id WHERE s.cuenta_id = ?";
 
     public function tablero(): void
@@ -47,6 +47,8 @@ class InventarioController extends Controller
             array_push($p, ...array_fill(0, 9, "%$q%"));
         }
         $filas = DB::all("$sql ORDER BY COALESCE(v.nombre, s.hostname)", $p);
+        // Los clasificados como appliance/template salen de la lista: viven en sus pestañas
+        $filas = array_values(array_filter($filas, fn($f) => empty($f['marca'])));
         // Plataforma (VMware / Físico / GCP…) y sitio efectivo; filtros por ambos con su conteo
         // Datos de GCP de los servidores escaneados por IAP (la instancia vigente gana a una que ya no existe)
         $gcp = [];
@@ -197,10 +199,10 @@ class InventarioController extends Controller
         $uV = (int) DB::val('SELECT MAX(corrida_id) FROM cambios_vmware WHERE cuenta_id = ?', [$id]);
         $uG = (int) DB::val('SELECT MAX(corrida_id) FROM cambios_gcp WHERE cuenta_id = ?', [$id]);
         $periodo = (string) $this->input('periodo', ($uV || $uG) ? 'ultimo' : '7');
-        $base = "(SELECT 'vmware' origen, k.id, k.cuenta_id, k.corrida_id, k.vm_id, k.vm_nombre, NULL proyecto, k.tipo, k.antes, k.despues, k.fecha, v.desaparecida_en, s.id srv_id, s.hostname
-                    FROM cambios_vmware k LEFT JOIN vm_vmware v ON v.id = k.vm_id LEFT JOIN servidores s ON s.vm_id = k.vm_id
+        $base = "(SELECT 'vmware' origen, k.id, k.cuenta_id, k.corrida_id, k.vm_id, k.vm_nombre, NULL proyecto, k.tipo, k.antes, k.despues, k.fecha, k.usuario_vc, v.desaparecida_en, s.id srv_id, s.hostname, v.datacenter, vc.nombre vcenter
+                    FROM cambios_vmware k LEFT JOIN vm_vmware v ON v.id = k.vm_id LEFT JOIN vcenters vc ON vc.id = k.vcenter_id LEFT JOIN servidores s ON s.vm_id = k.vm_id
                   UNION ALL
-                  SELECT 'gcp', k.id, k.cuenta_id, k.corrida_id, k.vm_id, k.vm_nombre, k.proyecto, k.tipo, k.antes, k.despues, k.fecha, g.desaparecida_en, s.id, s.hostname
+                  SELECT 'gcp', k.id, k.cuenta_id, k.corrida_id, k.vm_id, k.vm_nombre, k.proyecto, k.tipo, k.antes, k.despues, k.fecha, NULL, g.desaparecida_en, s.id, s.hostname, NULL, NULL
                     FROM cambios_gcp k LEFT JOIN vm_gcp g ON g.id = k.vm_id LEFT JOIN servidores s ON s.id = g.servidor_id) c";
         $w = 'c.cuenta_id = ?'; $p = [$id];
         if ($periodo === 'ultimo' && ($uV || $uG)) { $w .= " AND ((c.origen = 'vmware' AND c.corrida_id = ?) OR (c.origen = 'gcp' AND c.corrida_id = ?))"; array_push($p, $uV, $uG); }
@@ -209,13 +211,49 @@ class InventarioController extends Controller
         if ($origen !== '') { $w .= ' AND c.origen = ?'; $p[] = $origen; }
         $resumen = DB::all("SELECT c.tipo, COUNT(*) n FROM $base WHERE $w GROUP BY c.tipo ORDER BY n DESC", $p);
         if ($tipo !== '') { $w .= ' AND c.tipo = ?'; $p[] = $tipo; }
-        if ($q !== '') { $w .= ' AND (c.vm_nombre LIKE ? OR c.antes LIKE ? OR c.despues LIKE ? OR c.proyecto LIKE ?)'; array_push($p, "%$q%", "%$q%", "%$q%", "%$q%"); }
+        if ($q !== '') { $w .= ' AND (c.vm_nombre LIKE ? OR c.antes LIKE ? OR c.despues LIKE ? OR c.proyecto LIKE ? OR c.usuario_vc LIKE ?)'; array_push($p, "%$q%", "%$q%", "%$q%", "%$q%", "%$q%"); }
         $filas = DB::all("SELECT c.* FROM $base WHERE $w ORDER BY c.fecha DESC, c.tipo, c.vm_nombre LIMIT 3000", $p);
         if ($this->input('exportar'))
-            $this->csv('shikata_cambios_' . date('Ymd_His') . '.csv', ['Fecha', 'Origen', 'VM', 'Proyecto GCP', 'Cambio', 'Antes', 'Después', 'Servidor'],
-                array_map(fn($f) => [$f['fecha'], $f['origen'] === 'gcp' ? 'GCP' : 'VMware', $f['vm_nombre'], $f['proyecto'], \App\Services\Barrido::TIPOS[$f['tipo']][0] ?? $f['tipo'], $f['antes'], $f['despues'], $f['hostname']], $filas));
+            $this->csv('shikata_cambios_' . date('Ymd_His') . '.csv', ['Fecha', 'Origen', 'Datacenter', 'VM', 'Proyecto GCP', 'Cambio', 'Antes', 'Después', 'Quién (vCenter)', 'Servidor'],
+                array_map(fn($f) => [$f['fecha'], $f['origen'] === 'gcp' ? 'GCP' : 'VMware', $f['datacenter'] ?: $f['vcenter'], $f['vm_nombre'], $f['proyecto'], \App\Services\Barrido::TIPOS[$f['tipo']][0] ?? $f['tipo'], $f['antes'], $f['despues'], $f['usuario_vc'], $f['hostname']], $filas));
         $this->render('vmware/cambios', ['titulo' => 'Cambios en VMware y GCP', 'filas' => $filas, 'resumen' => $resumen, 'tipo' => $tipo, 'q' => $q, 'periodo' => $periodo,
-            'origen' => $origen, 'porOrigen' => $porOrigen]);
+            'origen' => $origen, 'porOrigen' => $porOrigen, 'avisos' => self::avisosVigilancia($id)]);
+    }
+
+    /** Lo que debilita la detección de cambios: vCenters con permisos de más, sin eventos, sin barrido programado, sin alertas */
+    private static function avisosVigilancia(int $id): array
+    {
+        $a = [];
+        foreach (DB::all('SELECT nombre, permisos_extra, permisos_en, eventos_error FROM vcenters WHERE cuenta_id = ? AND activo = 1', [$id]) as $v) {
+            $x = json_decode((string) $v['permisos_extra'], true) ?: [];
+            // (el texto va como HTML: todo lo que viene de la base se escapa)
+            if ($x) $a[] = ['warning', 'person-exclamation', 'La cuenta con la que se barre «' . e($v['nombre']) . '» tiene ' . count($x) . ' privilegios que no son de solo lectura (p. ej. '
+                . e(implode(', ', array_slice($x, 0, 3))) . '). Lo recomendable es una cuenta de servicio con el rol «Read-only» del vCenter.'];
+            if ($v['eventos_error']) $a[] = ['warning', 'journal-x', 'No se pudieron leer los eventos de «' . e($v['nombre']) . '» (no se sabrá quién hizo cada cambio): ' . e($v['eventos_error'])];
+        }
+        if (!DB::val("SELECT 1 FROM programaciones WHERE cuenta_id = ? AND activo = 1 AND tipo IN ('barrido', 'completo') LIMIT 1", [$id]))
+            $a[] = ['info', 'calendar-x', 'No hay un barrido programado: los cambios solo se detectan cuando alguien barre a mano. <a href="/programaciones">Programaciones</a> → «Barrido de cambios (VMware + GCP)».'];
+        if (!DB::val('SELECT 1 FROM alertas_canales WHERE cuenta_id = ? AND activo = 1 LIMIT 1', [$id]))
+            $a[] = ['info', 'bell-slash', 'Nadie recibe aviso de los cambios: solo se ven en esta página. ' . (\App\Core\Auth::puede('admin') ? '<a href="/admin/alertas">Configura una alerta</a> (Teams o correo).' : 'Un administrador puede configurar alertas.')];
+        return $a;
+    }
+
+    /** Eventos del vCenter (quién hizo qué), leídos en cada barrido */
+    public function eventos(): void
+    {
+        $id = Cuenta::id();
+        $q = trim((string) $this->input('q', '')); $tipo = (string) $this->input('tipo', ''); $dias = (int) $this->input('dias', 7) ?: 7;
+        $w = 'e.cuenta_id = ? AND e.fecha >= datetime(\'now\',\'localtime\', ?)'; $p = [$id, "-$dias days"];
+        $resumen = DB::all("SELECT e.tipo, COUNT(*) n FROM eventos_vmware e WHERE $w GROUP BY e.tipo ORDER BY n DESC", $p);
+        $usuarios = DB::all("SELECT COALESCE(e.usuario, '(vCenter)') u, COUNT(*) n FROM eventos_vmware e WHERE $w GROUP BY u ORDER BY n DESC LIMIT 12", $p);
+        if ($tipo !== '') { $w .= ' AND e.tipo = ?'; $p[] = $tipo; }
+        if ($q !== '') { $w .= ' AND (e.vm_nombre LIKE ? OR e.usuario LIKE ? OR e.mensaje LIKE ?)'; array_push($p, "%$q%", "%$q%", "%$q%"); }
+        $filas = DB::all("SELECT e.*, vc.nombre vcenter, s.id srv_id, s.hostname FROM eventos_vmware e LEFT JOIN vcenters vc ON vc.id = e.vcenter_id
+                          LEFT JOIN servidores s ON s.vm_id = e.vm_id WHERE $w ORDER BY e.fecha DESC, e.id DESC LIMIT 3000", $p);
+        if ($this->input('exportar'))
+            $this->csv('shikata_eventos_vcenter_' . date('Ymd_His') . '.csv', ['Fecha', 'vCenter', 'VM', 'Evento', 'Usuario', 'Mensaje'],
+                array_map(fn($f) => [$f['fecha'], $f['vcenter'], $f['vm_nombre'], \App\Services\Barrido::EVENTOS[$f['tipo']] ?? $f['tipo'], $f['usuario'], $f['mensaje']], $filas));
+        $this->render('vmware/eventos', ['titulo' => 'Eventos del vCenter', 'filas' => $filas, 'resumen' => $resumen, 'usuarios' => $usuarios, 'q' => $q, 'tipo' => $tipo, 'dias' => $dias]);
     }
 
     public function ayuda(): void
@@ -249,6 +287,10 @@ class InventarioController extends Controller
         if (!$vms) { flash('Marca al menos una VM.', 'error'); $this->redirect('/sin-acceso'); }
         $n = Marcas::marcar(Cuenta::id(), $clase, $vms, mb_substr(trim((string) $this->input('marca_tipo', '')), 0, 60), mb_substr(trim((string) $this->input('marca_nota', '')), 0, 300));
         $plural = Marcas::CLASES[$clase][1];
+        if ($this->input('volver') === 'servidores') {
+            flash(count($n) . " servidor(es) enviados a $plural: salen de la lista de Servidores y ya no se recolectan, miden ni escanean. Se regresan desde esta pestaña.");
+            $this->redirect('/servidores', ['vista' => $clase . 's']);
+        }
         flash(count($n) . " VM(s) enviadas a $plural. Ya no aparecen en «Sin acceso» y la recolección no las intentará.");
         $this->redirect('/sin-acceso');
     }
@@ -259,7 +301,8 @@ class InventarioController extends Controller
         $r = Marcas::quitar(Cuenta::id(), $this->id());
         if (!$r) { flash('Esa VM no está clasificada en esta cuenta.', 'error'); $this->redirect('/servidores'); }
         [$nombre, $clase] = $r;
-        flash("$nombre ya no es " . strtolower(Marcas::CLASES[$clase][0]) . ': vuelve a «Sin acceso» y la próxima recolección la intentará.');
+        $conSrv = DB::val('SELECT 1 FROM servidores WHERE vm_id = ? LIMIT 1', [$this->id()]);
+        flash("$nombre ya no es " . strtolower(Marcas::CLASES[$clase][0]) . ': ' . ($conSrv ? 'regresa a la lista de Servidores' : 'vuelve a «Sin acceso»') . ' y la próxima recolección la intentará.');
         $this->redirect('/servidores', ['vista' => $clase . 's']);
     }
 
@@ -281,6 +324,7 @@ class InventarioController extends Controller
         $this->render('corridas/index', ['titulo' => 'Barridos y recolección',
             'filas' => DB::all('SELECT c.*, u.usuario FROM corridas c LEFT JOIN app_usuarios u ON u.id = c.usuario_id WHERE c.cuenta_id = ? ORDER BY c.id DESC LIMIT 100', [$id]),
             'vcenters' => DB::all('SELECT id, nombre FROM vcenters WHERE cuenta_id = ? AND activo = 1 ORDER BY nombre', [$id]),
+            'creds' => DB::all('SELECT id, nombre, usuario FROM credenciales WHERE cuenta_id = ? AND activo = 1 ORDER BY prioridad, id', [$id]),
             'ansible' => Recoleccion::disponible()]);
     }
 
@@ -306,10 +350,31 @@ class InventarioController extends Controller
             if (!DB::val('SELECT id FROM credenciales WHERE id = ? AND cuenta_id = ? AND activo = 1', [$cr, $id])) { flash('Esa credencial no existe o está inactiva.', 'error'); $this->redirect('/sin-acceso'); }
             $p['credencial_id'] = $cr;
         }
-        if ($eqs = array_filter(array_map('intval', (array) ($_POST['equipos'] ?? [])))) $p['equipos'] = array_values($eqs);
+        // Paso 2 y «Todo»: el usuario elige con qué credencial escanear (o, explícitamente, todas por prioridad)
+        if (in_array($tipo, ['recoleccion', 'completo'], true) && empty($p['vms'])) {
+            $sel = (string) $this->input('credencial_id');
+            if ($sel !== 'todas') {
+                $cr = (int) $sel;
+                if (!$cr || !DB::val('SELECT id FROM credenciales WHERE id = ? AND cuenta_id = ? AND activo = 1', [$cr, $id])) { flash('Elige con qué usuario escanear.', 'error'); $this->redirect('/corridas'); }
+                $p['credencial_id'] = $cr;
+            }
+        }
+        if ($eqs =array_filter(array_map('intval', (array) ($_POST['equipos'] ?? [])))) $p['equipos'] = array_values($eqs);
         if ($tipo === 'equipos' && empty($p['equipos'])) { flash('Marca al menos un equipo.', 'error'); $this->redirect('/equipos'); }
         try { $c = Trabajos::lanzar($id, $tipo, $p); flash("Corrida #$c lanzada."); $this->redirect('/corridas/ver', ['id' => $c]); }
         catch (\RuntimeException $e) { flash($e->getMessage(), 'error'); $this->redirect('/corridas'); }
+    }
+
+    /** Cancela cualquier corrida en cola o en curso (recolección, CSD, CIS, CVE, accesos, salud…) y regresa a donde estaba */
+    public function cancelar(): void
+    {
+        $id = (int) $this->input('id');
+        $volver = (string) $this->input('volver');
+        if (!preg_match('~^/[A-Za-z0-9/_\-]*(\?[A-Za-z0-9=&_\-]*)?$~', $volver) || str_starts_with($volver, '//')) $volver = '';
+        try { flash(Trabajos::cancelar(Cuenta::id(), $id)); }
+        catch (\RuntimeException $e) { flash($e->getMessage(), 'error'); }
+        if ($volver) { header('Location: ' . $volver); exit; }
+        $this->redirect('/corridas/ver', ['id' => $id]);
     }
 
     public function corrida(): void

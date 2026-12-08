@@ -1,8 +1,8 @@
-<?php $tipos = ['vmware' => 'Barrido VMware', 'recoleccion' => 'Recolección del SO', 'completo' => 'VMware + SO', 'equipos' => 'Equipos por IP', 'gcp' => 'Barrido GCP']; ?>
+<?php $tipos = ['vmware' => 'Barrido VMware', 'recoleccion' => 'Recolección del SO', 'completo' => 'VMware + SO', 'barrido' => 'Barrido de cambios (VMware + GCP)', 'equipos' => 'Equipos por IP', 'gcp' => 'Barrido GCP']; ?>
 <div class="atl-card p-4 mb-3">
   <div class="d-flex align-items-center mb-3">
     <div><h5 class="mb-0"><?= e($tipos[$c['tipo']] ?? $c['tipo']) ?></h5><small class="text-body-secondary">lanzó <?= e($c['usuario']) ?> · <?= fecha($c['inicio'], true) ?></small></div>
-    <span class="badge ms-auto fs-6" id="est"><?= e($c['estado']) ?></span>
+    <span class="badge ms-auto fs-6" id="est"><?= e($c['estado']) ?></span><?php include __DIR__ . '/../corridas/_cancelar.php' ?>
   </div>
   <div id="barra"></div>
   <div class="d-flex justify-content-between small text-body-secondary mt-1"><span id="fase"></span><span id="pctTxt"></span></div>
@@ -41,7 +41,7 @@
 <p class="mt-2"><a href="/corridas">← Historial</a></p>
 <?php ob_start() ?>
 <script>
-const colores = {en_cola: 'secondary', corriendo: 'primary', terminada: 'success', fallida: 'danger'};
+const colores = {en_cola: 'secondary', corriendo: 'primary', terminada: 'success', fallida: 'danger', cancelada: 'warning'};
 const $ = id => document.getElementById(id);
 function pinta(estado, p) {
   $('est').className = 'badge ms-auto fs-6 text-bg-' + (colores[estado] || 'secondary'); $('est').textContent = estado;

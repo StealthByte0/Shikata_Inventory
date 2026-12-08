@@ -43,7 +43,9 @@ class Controller
         $out = fopen('php://output', 'w');
         fwrite($out, "\xEF\xBB\xBF"); // BOM para que Excel respete acentos
         fputcsv($out, $encabezados, ',', '"', '');
-        foreach ($filas as $f) fputcsv($out, array_values($f), ',', '"', '');
+        // Inyección de fórmulas: un nombre de VM o una nota que empiece con = + - @ se ejecutaría como fórmula en Excel
+        $seguro = fn($v) => is_string($v) && $v !== '' && preg_match('/^[=+\-@\t\r]/', $v) && !is_numeric($v) ? "'" . $v : $v;
+        foreach ($filas as $f) fputcsv($out, array_map($seguro, array_values($f)), ',', '"', '');
         exit;
     }
 

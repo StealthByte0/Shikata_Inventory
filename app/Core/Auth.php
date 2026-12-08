@@ -16,7 +16,10 @@ class Auth
     ];
     private const MAX_INTENTOS = 5;
     private const BLOQUEO_MIN = 15;
-    private const INACTIVIDAD_SEG = 8 * 3600;
+    private const INACTIVIDAD_SEG = 2 * 3600;     // sin actividad (las páginas de progreso cuentan como actividad)
+    private const SESION_MAX_SEG = 12 * 3600;     // vida máxima de una sesión aunque haya actividad
+    private const IP_MAX_FALLAS = 20;             // fallas de login desde una misma IP en IP_VENTANA_MIN → se frena esa IP
+    private const IP_VENTANA_MIN = 15;
 
     /** Rutas sin sesión */
     private const PUBLICAS = ['/login', '/instalar', '/idioma'];
@@ -25,11 +28,17 @@ class Auth
     /** GET que cambian algo o lanzan trabajo: exigen operador */
     private const GET_OPERADOR = ['/conexiones', '/conexiones/editar', '/servidores/editar'];
     /** POST que cualquier usuario con sesión puede hacer */
-    private const POST_TODOS = ['/logout', '/perfil/password', '/perfil/guardar', '/perfil/foto', '/perfil/foto/quitar', '/cuenta/cambiar', '/csd/estandar/escoger', '/verificar'];
+    private const POST_TODOS = ['/logout', '/perfil/password', '/perfil/guardar', '/perfil/foto', '/perfil/foto/quitar', '/cuenta/cambiar', '/csd/estandar/escoger', '/verificar', '/notificaciones/vistas', '/notificaciones/limpiar'];
 
     public static function iniciarSesion(): void
     {
-        session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax', 'path' => '/']);
+        $https = ($_SERVER['HTTPS'] ?? '') !== '' && ($_SERVER['HTTPS'] ?? '') !== 'off';
+        ini_set('session.use_strict_mode', '1');      // no acepta IDs de sesión inventados (fijación de sesión)
+        ini_set('session.use_only_cookies', '1');
+        ini_set('session.use_trans_sid', '0');
+        ini_set('session.sid_length', '48');
+        ini_set('session.sid_bits_per_character', '6');
+        session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax', 'path' => '/', 'secure' => $https]);
         session_name('atalaya');
         session_start();
     }
@@ -41,9 +50,12 @@ class Auth
         $id = $_SESSION['uid'] ?? null;
         if (!$id) return $u = null;
         if (time() - ($_SESSION['visto'] ?? 0) > self::INACTIVIDAD_SEG) { self::cerrar('inactividad'); return $u = null; }
+        if (isset($_SESSION['inicio']) && time() - $_SESSION['inicio'] > self::SESION_MAX_SEG) { self::cerrar('sesion_vencida'); return $u = null; }
         $_SESSION['visto'] = time();
         $r = DB::one('SELECT * FROM app_usuarios WHERE id = ? AND activo = 1', [$id]);
         if (!$r) { self::cerrar('usuario_inactivo'); return $u = null; }
+        // Si la contraseña cambió (el usuario o un admin la reseteó), las demás sesiones abiertas se cierran
+        if (isset($_SESSION['ph']) && !hash_equals($_SESSION['ph'], self::huellaPass($r['pass_hash']))) { self::cerrar('contrasena_cambiada'); return $u = null; }
         return $u = $r;
     }
 
@@ -87,8 +99,14 @@ class Auth
     /** @return string|null mensaje de error, null si entró */
     public static function intentar(string $usuario, string $pass): ?string
     {
-        $u = DB::one('SELECT * FROM app_usuarios WHERE usuario = ?', [$usuario]);
         $generico = 'Usuario o contraseña incorrectos.';
+        // Freno por IP: muchas fallas desde la misma dirección (prueba de contraseñas contra varios usuarios)
+        $ip = $_SERVER['REMOTE_ADDR'] ?? 'cli';
+        if ((int) DB::val("SELECT COUNT(*) FROM app_bitacora WHERE evento = 'login_falla' AND ip = ? AND fecha >= datetime('now','localtime', ?)", [$ip, '-' . self::IP_VENTANA_MIN . ' minutes']) >= self::IP_MAX_FALLAS) {
+            self::log(null, $usuario, 'login_frenado', "IP $ip");
+            return 'Demasiados intentos desde esta dirección. Espera ' . self::IP_VENTANA_MIN . ' minutos.';
+        }
+        $u = DB::one('SELECT * FROM app_usuarios WHERE usuario = ?', [$usuario]);
         if (!$u) { password_verify($pass, password_hash('sin-usuario', PASSWORD_DEFAULT)); /* mismo costo que un usuario real */ self::log(null, $usuario, 'login_falla', 'no existe'); return $generico; }
         if (!(int) $u['activo']) { self::log($u['id'], $u['usuario'], 'login_falla', 'inactivo'); return $generico; }
         if ($u['bloqueado_hasta'] && strtotime($u['bloqueado_hasta']) > time()) {
@@ -113,10 +131,15 @@ class Auth
         session_regenerate_id(true);
         $_SESSION['uid'] = (int) $u['id'];
         $_SESSION['visto'] = time();
+        $_SESSION['inicio'] = time();
+        $_SESSION['ph'] = self::huellaPass($u['pass_hash']);
         unset($_SESSION['csrf']);
         self::log($u['id'], $u['usuario'], 'login_ok');
         return null;
     }
+
+    /** Huella corta del hash de la contraseña: si cambia, la sesión deja de valer */
+    public static function huellaPass(?string $hash): string { return substr(hash('sha256', (string) $hash), 0, 20); }
 
     public static function cerrar(string $motivo = 'logout'): void
     {
@@ -146,5 +169,6 @@ class Auth
         if ($usuario === null && $uid) $usuario = DB::val('SELECT usuario FROM app_usuarios WHERE id = ?', [$uid]);
         DB::insert('app_bitacora', ['usuario_id' => $uid, 'usuario' => $usuario, 'evento' => $evento, 'cuenta_id' => $_SESSION['cuenta_id'] ?? null,
             'detalle' => $detalle, 'ip' => $_SERVER['REMOTE_ADDR'] ?? 'cli']);
+        try { \App\Services\Cadena::sellar('app_bitacora'); } catch (\Throwable $e) {}   // se reintenta en la siguiente vuelta del programador
     }
 }

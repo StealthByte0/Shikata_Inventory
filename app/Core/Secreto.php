@@ -24,6 +24,12 @@ class Secreto
         return self::$k = base64_decode(trim(file_get_contents($f)));
     }
 
+    /** Llave derivada para otro uso (p. ej. sellar la bitácora), sin exponer la maestra */
+    public static function derivar(string $contexto): string
+    {
+        return sodium_crypto_generichash('shikata:' . $contexto, self::llave(), 32);
+    }
+
     public static function cifrar(?string $plano): ?string
     {
         if ($plano === null || $plano === '') return null;

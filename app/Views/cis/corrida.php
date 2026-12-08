@@ -14,7 +14,7 @@ $lista = function (?string $j) use ($cat) {
   <div class="d-flex align-items-center mb-3">
     <div><h5 class="mb-0"><i class="bi bi-<?= $aplicar ? 'lightning-charge text-danger' : 'eye text-primary' ?> me-2"></i><?= $aplicar ? 'Aplicar' : 'Simular' ?> CIS #<?= (int) $c['id'] ?> · <span class="text-body-secondary"><?= e($p['nombre'] ?? $par['perfil'] ?? '') ?></span></h5>
       <small class="text-body-secondary">lanzó <?= e($c['usuario']) ?> · <?= fecha($c['inicio'], true) ?><?= !empty($par['crq']) ? ' · CRQ ' . e($par['crq']) : '' ?> · <?= $aplicar ? 'cambia la configuración (respaldo de /etc antes)' : 'solo lectura' ?></small></div>
-    <span class="badge ms-auto fs-6" id="est"><?= e($c['estado']) ?></span>
+    <span class="badge ms-auto fs-6" id="est"><?= e($c['estado']) ?></span><?php include __DIR__ . '/../corridas/_cancelar.php' ?>
   </div>
   <div id="barra"></div>
   <div class="d-flex justify-content-between small text-body-secondary mt-1"><span id="fase"></span><span id="pctTxt"></span></div>
@@ -63,7 +63,7 @@ $lista = function (?string $j) use ($cat) {
 <script>
 (() => {
   const id = <?= (int) $c['id'] ?>, $ = x => document.getElementById(x), esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-  const colores = {en_cola: 'secondary', corriendo: 'primary', terminada: 'success', fallida: 'danger'};
+  const colores = {en_cola: 'secondary', corriendo: 'primary', terminada: 'success', fallida: 'danger', cancelada: 'warning'};
   const ESTH = {'en espera': ['secondary', 'hourglass', 'En espera'], revisando: ['primary', 'arrow-repeat', 'Trabajando'], listo: ['success', 'check-circle-fill', 'Terminado'], error: ['danger', 'x-circle-fill', 'Sin conexión']};
   let vivoAntes = <?= $vivo ? 'true' : 'false' ?>;
   async function tick() {

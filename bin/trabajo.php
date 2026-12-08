@@ -9,7 +9,8 @@ use App\Services\{Barrido, Csd, Gcp, Recoleccion};
 $id = (int) ($argv[1] ?? 0);
 $c = DB::one('SELECT * FROM corridas WHERE id = ?', [$id]);
 if (!$c || $c['estado'] !== 'en_cola') exit(1);
-DB::update('corridas', $id, ['estado' => 'corriendo', 'pid' => getmypid()]);
+// Solo arranca si sigue en cola (si la cancelaron mientras esperaba, no hace nada)
+if (!DB::run("UPDATE corridas SET estado = 'corriendo', pid = ? WHERE id = ? AND estado = 'en_cola'", [getmypid(), $id])) exit(1);
 $logf = BASE_PATH . "/storage/corridas/$id.log";
 $log = function (string $m) use ($logf) { file_put_contents($logf, '[' . date('H:i:s') . "] $m\n", FILE_APPEND); };
 $p = json_decode((string) $c['parametros'], true) ?: [];
@@ -28,7 +29,7 @@ try {
     elseif ($c['tipo'] === 'acc') $resumen[] = \App\Services\Accesos::ejecutar($id, (int) $c['cuenta_id'], $p, $log);
     elseif ($c['tipo'] === 'csd') $resumen[] = Csd::medir($id, (int) $c['cuenta_id'], $p['servidores'] ?? [], !empty($p['prod']), $log, !empty($p['credencial_id']) ? (int) $p['credencial_id'] : null,
         !empty($p['estandar_id']) ? (int) $p['estandar_id'] : null);
-    if ($c['tipo'] === 'vmware' || $c['tipo'] === 'completo') {
+    if ($c['tipo'] === 'vmware' || $c['tipo'] === 'completo' || $c['tipo'] === 'barrido') {
         $vcs = DB::all('SELECT * FROM vcenters WHERE cuenta_id = ? AND activo = 1' . (!empty($p['vcenter_id']) ? ' AND id = ' . (int) $p['vcenter_id'] : ''), [$c['cuenta_id']]);
         if (!$vcs) throw new RuntimeException('La cuenta no tiene vCenters activos.');
         foreach ($vcs as $vc) {
@@ -37,7 +38,7 @@ try {
         }
     }
     // Google Cloud (Cloud Asset Inventory, solo lectura): el barrido «gcp» y también el completo si hay conexiones
-    if ($c['tipo'] === 'gcp' || $c['tipo'] === 'completo') {
+    if ($c['tipo'] === 'gcp' || $c['tipo'] === 'completo' || $c['tipo'] === 'barrido') {
         $gcs = DB::all('SELECT * FROM gcp_conexiones WHERE cuenta_id = ? AND activo = 1' . (!empty($p['gcp_id']) ? ' AND id = ' . (int) $p['gcp_id'] : ''), [$c['cuenta_id']]);
         if (!$gcs && $c['tipo'] === 'gcp') throw new RuntimeException('La cuenta no tiene conexiones activas a Google Cloud.');
         foreach ($gcs as $g) {
@@ -50,7 +51,7 @@ try {
                 }
                 $r = Gcp::ejecutar($g, $log, $id); $resumen[] = $r;
                 // Después de la lista, el escaneo por IAP de las Linux (si la conexión tiene credencial del SO)
-                if ($g['credencial_id'] && empty($p['sin_escaneo'])) { $r = Recoleccion::ejecutarGcp($id, $g, $log, !empty($p['reintentar'])); $log("✔ $r"); $resumen[] = $r; }
+                if ($g['credencial_id'] && empty($p['sin_escaneo']) && $c['tipo'] !== 'barrido') { $r = Recoleccion::ejecutarGcp($id, $g, $log, !empty($p['reintentar'])); $log("✔ $r"); $resumen[] = $r; }
             }
             catch (Throwable $t) { $log("✖ {$g['nombre']}: " . $t->getMessage()); $resumen[] = "{$g['nombre']}: ERROR " . $t->getMessage(); if ($c['tipo'] === 'gcp' && count($gcs) === 1) throw $t; }
         }
@@ -66,8 +67,13 @@ try {
         try { $r = Recoleccion::ejecutarEquipos($id, (int) $c['cuenta_id'], $c['tipo'] === 'equipos' ? $soloEq : [], $log); $log("✔ $r"); $resumen[] = $r; }
         catch (Throwable $t) { if ($c['tipo'] === 'equipos') throw $t; $log('✖ Equipos por IP: ' . $t->getMessage()); $resumen[] = 'Equipos por IP: ERROR ' . $t->getMessage(); }
     }
-    DB::update('corridas', $id, ['estado' => 'terminada', 'resumen' => implode(' · ', $resumen), 'fin' => date('Y-m-d H:i:s')]);
+    // Alertas de cambios (Teams / webhook / correo) de lo que encontró este barrido
+    if (in_array($c['tipo'], ['vmware', 'gcp', 'completo', 'barrido'], true)) \App\Services\Alertas::despachar((int) $c['cuenta_id'], $id, $log);
+    // Condicional: si la cancelaron, se queda «cancelada»
+    DB::run("UPDATE corridas SET estado = 'terminada', resumen = ?, fin = ? WHERE id = ? AND estado = 'corriendo'", [implode(' · ', $resumen), date('Y-m-d H:i:s'), $id]);
 } catch (Throwable $t) {
     $log('✖ ' . $t->getMessage());
-    DB::update('corridas', $id, ['estado' => 'fallida', 'resumen' => $t->getMessage(), 'fin' => date('Y-m-d H:i:s')]);
+    DB::run("UPDATE corridas SET estado = 'fallida', resumen = ?, fin = ? WHERE id = ? AND estado = 'corriendo'", [$t->getMessage(), date('Y-m-d H:i:s'), $id]);
 }
+// Cadena de integridad: sella los cambios, eventos y bitácora nuevos (si falla, se reintenta en la siguiente vuelta del programador)
+try { \App\Services\Cadena::sellar(); } catch (Throwable $t) {}

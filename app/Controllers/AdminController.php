@@ -97,6 +97,19 @@ class AdminController extends Controller
         $this->render('admin/bitacora', ['titulo' => 'Bitácora de accesos', 'filas' => $filas, 'eventos' => $eventos, 'ev' => $ev]);
     }
 
+    /** Integridad de la bitácora, cambios y eventos (cadena de sellos) */
+    public function integridad(): void
+    {
+        $res = null;
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $res = \App\Services\Cadena::verificarTodo();
+            $mal = array_filter($res, fn($r) => !$r['ok']);
+            Auth::evento('integridad', $mal ? 'verificación con problemas: ' . implode(', ', array_column($mal, 'nombre')) : 'verificación correcta');
+        }
+        $this->render('admin/integridad', ['titulo' => 'Integridad de registros', 'res' => $res,
+            'ultima' => DB::one("SELECT fecha, detalle, evento FROM app_bitacora WHERE evento IN ('integridad', 'integridad_rota') ORDER BY id DESC LIMIT 1")]);
+    }
+
     private function adminsActivos(): int
     {
         return (int) DB::val("SELECT COUNT(*) FROM app_usuarios WHERE rol = 'admin' AND activo = 1");

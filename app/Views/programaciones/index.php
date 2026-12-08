@@ -2,7 +2,7 @@
 use App\Core\Auth;
 use App\Services\{Programador, Salud};
 $puede = Auth::puede('operador');
-$estC = ['terminada' => 'success', 'fallida' => 'danger', 'corriendo' => 'primary', 'en_cola' => 'secondary'];
+$estC = ['terminada' => 'success', 'fallida' => 'danger', 'cancelada' => 'warning', 'corriendo' => 'primary', 'en_cola' => 'secondary'];
 $tipos = Programador::TIPOS;
 ?>
 <?php if (!$latido['vivo']): ?>

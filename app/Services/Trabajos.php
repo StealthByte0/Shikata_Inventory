@@ -17,6 +17,44 @@ class Trabajos
         return $id;
     }
 
+    /**
+     * Cancela una corrida en cola o en curso, del tipo que sea (todas corren en bin/trabajo.php con setsid,
+     * así que el PID es también el grupo de procesos: se detienen juntos ansible-playbook, ssh, python, curl…).
+     * Primero la marca «cancelada» (si seguía en cola, el worker ya no arranca) y luego detiene el grupo:
+     * SIGTERM, hasta 5 s de espera y SIGKILL si algo sigue vivo.
+     */
+    public static function cancelar(int $cuenta, int $id): string
+    {
+        $c = DB::one('SELECT * FROM corridas WHERE id = ? AND cuenta_id = ?', [$id, $cuenta]);
+        if (!$c) throw new \RuntimeException('Esa corrida no existe en esta cuenta.');
+        if (!in_array($c['estado'], ['en_cola', 'corriendo'], true)) throw new \RuntimeException("La corrida #$id ya no está activa ({$c['estado']}).");
+        $quien = Auth::usuario()['usuario'] ?? 'sistema';
+        $ahora = date('Y-m-d H:i:s');
+        if (!DB::run("UPDATE corridas SET estado = 'cancelada', resumen = ?, fin = ? WHERE id = ? AND estado IN ('en_cola','corriendo')",
+                ["Cancelada por $quien", $ahora, $id]))
+            throw new \RuntimeException("La corrida #$id terminó antes de poder cancelarla.");
+        // El PID puede haberse escrito justo ahora (pasó de en_cola a corriendo)
+        $pid = (int) (DB::val('SELECT pid FROM corridas WHERE id = ?', [$id]) ?: 0);
+        $detenidos = 0;
+        if ($pid > 1 && self::esTrabajo($pid, $id)) {
+            @posix_kill(-$pid, 15);
+            for ($i = 0; $i < 25 && @posix_kill(-$pid, 0); $i++) usleep(200000);
+            if (@posix_kill(-$pid, 0)) { @posix_kill(-$pid, 9); $detenidos = 2; } else $detenidos = 1;
+        }
+        @file_put_contents(BASE_PATH . "/storage/corridas/$id.log", '[' . date('H:i:s') . "] ✖ Corrida cancelada por $quien" . ($detenidos === 2 ? ' (se forzó con SIGKILL)' : '') . "\n", FILE_APPEND);
+        Auth::evento('cancelar_corrida', "{$c['tipo']} #$id");
+        return "Corrida #$id cancelada." . ($detenidos ? ' Se detuvieron sus procesos.' : ($c['estado'] === 'corriendo' ? ' Su proceso ya no existía.' : ''));
+    }
+
+    /** El PID es de verdad el worker de esa corrida (protege contra PIDs reutilizados) */
+    private static function esTrabajo(int $pid, int $id): bool
+    {
+        $cmd = @file_get_contents("/proc/$pid/cmdline");
+        if ($cmd === false) return false;
+        $a = explode("\0", rtrim($cmd, "\0"));
+        return str_ends_with($a[count($a) - 2] ?? '', 'bin/trabajo.php') && ($a[count($a) - 1] ?? '') === (string) $id;
+    }
+
     /** Corridas que quedaron "corriendo" con el proceso muerto */
     public static function limpiarHuerfanas(): void
     {

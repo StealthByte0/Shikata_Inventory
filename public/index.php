@@ -33,6 +33,17 @@ if (PHP_SAPI === 'cli-server') {
 }
 
 require dirname(__DIR__) . '/app/bootstrap.php';
+// Cabeceras de seguridad en todas las respuestas de la app (las que bajan archivos o reportes pueden poner su propia CSP)
+header_remove('X-Powered-By');
+header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
+header('X-Frame-Options: DENY');
+header('X-Content-Type-Options: nosniff');
+header('Referrer-Policy: same-origin');
+header('Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+header('Cross-Origin-Opener-Policy: same-origin');
+header('Cross-Origin-Resource-Policy: same-origin');
+if (($_SERVER['HTTPS'] ?? '') !== '' && ($_SERVER['HTTPS'] ?? '') !== 'off') header('Strict-Transport-Security: max-age=31536000');
+ini_set('display_errors', '0');   // los errores van al log, nunca a la página
 App\Core\Auth::iniciarSesion();
 
 $r = new App\Core\Router();
@@ -52,10 +63,23 @@ $r->post('/cuenta/cambiar', 'CuentaController@cambiar');
 $r->get('/', 'InventarioController@tablero');
 $r->get('/servidores', 'InventarioController@servidores');
 $r->get('/servidores/ver', 'InventarioController@ver');
+// Grupos de aplicación
+$r->get('/grupos', 'GruposController@index');
+$r->get('/grupos/ver', 'GruposController@ver');
+$r->get('/grupos/reporte', 'GruposController@reporte');
+$r->post('/grupos/guardar', 'GruposController@guardar');
+$r->post('/grupos/borrar', 'GruposController@borrar');
+$r->post('/grupos/agregar', 'GruposController@agregar');
+$r->post('/grupos/quitar', 'GruposController@quitar');
+$r->post('/grupos/rol', 'GruposController@rol');
+$r->post('/grupos/aplicativo', 'GruposController@aplicativo');
 $r->get('/servidores/editar', 'InventarioController@editar');
 $r->post('/servidores/guardar', 'InventarioController@guardar');
 $r->get('/vmware', 'InventarioController@vmware');
 $r->get('/cambios', 'InventarioController@cambios');
+$r->get('/cambios/eventos', 'InventarioController@eventos');
+$r->post('/notificaciones/vistas', 'PerfilController@notificacionesVistas');
+$r->post('/notificaciones/limpiar', 'PerfilController@notificacionesLimpiar');
 $r->get('/sin-acceso', 'InventarioController@sinAcceso');
 $r->post('/marcas/marcar', 'InventarioController@marcar');
 $r->post('/marcas/quitar', 'InventarioController@quitarMarca');
@@ -88,6 +112,7 @@ $r->get('/corridas', 'InventarioController@corridas');
 $r->get('/corridas/ver', 'InventarioController@corrida');
 $r->get('/corridas/en-curso', 'InventarioController@enCurso');
 $r->post('/corridas/lanzar', 'InventarioController@lanzar');
+$r->post('/corridas/cancelar', 'InventarioController@cancelar');
 // Seguridad
 $r->get('/cve', 'CveController@index');
 $r->post('/cve/lanzar', 'CveController@lanzar');
@@ -203,5 +228,12 @@ $r->post('/admin/usuarios/guardar', 'AdminController@guardar');
 $r->post('/admin/usuarios/estado', 'AdminController@estado');
 $r->post('/admin/usuarios/reset', 'AdminController@reset');
 $r->get('/admin/bitacora', 'AdminController@bitacora');
+$r->get('/admin/integridad', 'AdminController@integridad');
+$r->post('/admin/integridad', 'AdminController@integridad');
+$r->get('/admin/alertas', 'AlertasController@index');
+$r->post('/admin/alertas/guardar', 'AlertasController@guardar');
+$r->post('/admin/alertas/activar', 'AlertasController@activar');
+$r->post('/admin/alertas/borrar', 'AlertasController@borrar');
+$r->post('/admin/alertas/probar', 'AlertasController@probar');
 
 $r->despachar($_SERVER['REQUEST_METHOD'], parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH));

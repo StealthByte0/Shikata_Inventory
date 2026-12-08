@@ -13,6 +13,7 @@ class Programador
     /** tipo => [nombre, icono, descripción, ¿usa servidores?] */
     public const TIPOS = [
         'completo' => ['Inventario completo', 'arrow-repeat', 'Barre VMware y GCP y recolecta el SO de todos los servidores: el inventario se mantiene al día.', false],
+        'barrido'  => ['Barrido de cambios (VMware + GCP)', 'binoculars', 'Solo consulta VMware y Google Cloud, sin entrar a los servidores (1–2 min): detecta VMs nuevas, borradas, renombradas, apagadas/encendidas y cambios de CPU, RAM, IP o ubicación. Ideal cada 1–2 horas.', false],
         'sal'      => ['Healthcheck', 'heart-pulse', 'CPU, memoria, discos, montajes, hora, servicios y clusters.', true],
         'dsc'      => ['Descubrimiento de software', 'radar', 'Qué corre en cada servidor (bases de datos, middleware, agentes).', true],
         'csd'      => ['Medición de cumplimiento', 'shield-check', 'Mide el estándar de seguridad configurado (solo lectura).', true],
@@ -30,6 +31,7 @@ class Programador
         'Cada domingo a las 02:00' => '0 2 * * 0',
         'Día 1 de cada mes 03:00' => '0 3 1 * *',
         'Cada 6 horas' => '0 */6 * * *',
+        'Cada 2 horas' => '5 */2 * * *',
     ];
 
     public const ESPERA_MAX_H = 6;   // si hay otra corrida, se reintenta cada minuto durante este tiempo

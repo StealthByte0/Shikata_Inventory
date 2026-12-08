@@ -3,7 +3,7 @@
   <div class="d-flex align-items-center mb-3">
     <div><h5 class="mb-0"><i class="bi bi-shield-check text-primary me-2"></i><?= e($que ?? 'Medición') ?> #<?= (int) $c['id'] ?><?= !empty($estC) ? ' · <span class="text-body-secondary">' . e($estC['nombre']) . '</span>' : '' ?></h5>
       <small class="text-body-secondary">lanzó <?= e($c['usuario']) ?> · <?= fecha($c['inicio'], true) ?> · ReporteCsd v5 (solo lectura)</small></div>
-    <span class="badge ms-auto fs-6" id="est"><?= e($c['estado']) ?></span>
+    <span class="badge ms-auto fs-6" id="est"><?= e($c['estado']) ?></span><?php include __DIR__ . '/../corridas/_cancelar.php' ?>
   </div>
   <div id="barra"></div>
   <div class="d-flex justify-content-between small text-body-secondary mt-1"><span id="fase"></span><span id="pctTxt"></span></div>
@@ -27,7 +27,7 @@
 <script>
 (() => {
   const id = <?= (int) $c['id'] ?>, $ = x => document.getElementById(x), esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-  const colores = {en_cola: 'secondary', corriendo: 'primary', terminada: 'success', fallida: 'danger'};
+  const colores = {en_cola: 'secondary', corriendo: 'primary', terminada: 'success', fallida: 'danger', cancelada: 'warning'};
   const colPct = p => p >= 90 ? 'success' : (p >= 80 ? 'warning' : 'danger');
   const ESTH = {'en espera': ['secondary', 'hourglass', 'En espera'], revisando: ['primary', 'arrow-repeat', 'Revisando'], listo: ['success', 'check-circle-fill', 'Terminado'], error: ['danger', 'x-circle-fill', 'Sin conexión']};
   async function tick() {

@@ -4,7 +4,7 @@
   <b class="small text-uppercase text-body-secondary">Contenido</b>
   <a href="#que">Qué hace Shikata</a><a href="#pasos">Primeros pasos</a><a href="#bastion">Bastión: alias o manual</a><a href="#credenciales">Credenciales</a>
   <a href="#uuid">Cómo se arma cada servidor</a><a href="#editar">Editar y fijar datos</a><a href="#sinacceso">Sin acceso</a><a href="#clasificar">Appliances, templates y no administradas</a>
-  <a href="#gcp">Google Cloud: conexión</a><a href="#gcpscan">Google Cloud: escaneo por IAP</a><a href="#gcpvms">VMs en GCP</a><a href="#reportes">Reportes Excel</a><a href="#csd">Cumplimiento CSD</a><a href="#tablero">Tablero y gráficas</a><a href="#estandares">Estándares CSD / CIS</a><a href="#openscap">OpenSCAP</a><a href="#cis">Aplicar CIS</a><a href="#cve">Vulnerabilidades (CVE)</a><a href="#accesos">Cuentas y sudo</a><a href="#sudoauditor">sudo-auditor</a><a href="#postcuantico">Preparación postcuántica</a><a href="#respaldos">Respaldos cifrados</a><a href="#firmas">Firma de reportes</a><a href="#descubrimiento">Software descubierto</a><a href="#salud">Healthcheck</a><a href="#programaciones">Programaciones</a><a href="#ambientes">Ambientes</a>
+  <a href="#gcp">Google Cloud: conexión</a><a href="#gcpscan">Google Cloud: escaneo por IAP</a><a href="#gcpvms">VMs en GCP</a><a href="#reportes">Reportes Excel</a><a href="#grupos">Grupos de aplicación</a><a href="#vigilancia">Vigilancia de cambios</a><a href="#campanita">Notificaciones</a><a href="#csd">Cumplimiento CSD</a><a href="#tablero">Tablero y gráficas</a><a href="#estandares">Estándares CSD / CIS</a><a href="#openscap">OpenSCAP</a><a href="#cis">Aplicar CIS</a><a href="#cve">Vulnerabilidades (CVE)</a><a href="#accesos">Cuentas y sudo</a><a href="#sudoauditor">sudo-auditor</a><a href="#postcuantico">Preparación postcuántica</a><a href="#respaldos">Respaldos cifrados</a><a href="#firmas">Firma de reportes</a><a href="#descubrimiento">Software descubierto</a><a href="#salud">Healthcheck</a><a href="#programaciones">Programaciones</a><a href="#ambientes">Ambientes</a>
   <a href="#errores">Errores comunes</a><a href="#roles">Cuentas y roles</a>
   <a href="#seguridad">Seguridad</a><a href="#instalar">Instalación y sin internet</a><a href="#librerias">Librerías y vulnerabilidades</a><a href="#tls">HTTPS postcuántico</a>
   <hr><button class="btn btn-outline-primary btn-sm w-100" onclick="Object.keys(localStorage).filter(k=>k.startsWith('atl-tour:')).forEach(k=>localStorage.removeItem(k));location.href='/'"><i class="bi bi-arrow-counterclockwise me-1"></i>Volver a ver los recorridos</button>
@@ -53,12 +53,14 @@
 <p>Hay máquinas que nunca van a dejar entrar a tu credencial: equipos cerrados del fabricante (F5, Veeam, Envoy/Apigee, firewalls, escáneres…), plantillas o VMs de otra área. Para que no se intenten en cada barrido (y no gasten intentos de faillock) se <b>clasifican</b>:</p>
 <div class="table-responsive"><table class="table table-sm small">
 <thead><tr><th>Dónde</th><th>Clasificaciones</th><th>Cómo</th></tr></thead><tbody>
-<tr><td>VMware</td><td><span class="badge text-bg-warning">Appliances</span> <span class="badge text-bg-info">Templates</span></td><td>En <b>Sin acceso</b>: marca las VMs → «Enviar a…». Se consultan en Servidores → Appliances / Templates.</td></tr>
+<tr><td>VMware</td><td><span class="badge text-bg-warning">Appliances</span> <span class="badge text-bg-info">Templates</span></td><td>En <b>Sin acceso</b> (las que nunca dejaron entrar) o en <b>Servidores</b> (las que ya se inventariaron, p. ej. un clon que en realidad es plantilla): marca las VMs → «Enviar a…». Se consultan en Servidores → Appliances / Templates.</td></tr>
 <tr><td>GCP</td><td><span class="badge text-bg-secondary">No administradas</span> <span class="badge text-bg-warning">Appliances GCP</span></td><td>En <b>VMs en GCP → Inventario</b>: marca las VMs → «Enviar a No administradas / Appliances GCP». Se consultan con el chip <b>Clasificación</b>.</td></tr>
 </tbody></table></div>
 <ul><li>Al clasificar puedes poner un <b>tipo</b> (con sugerencias) y una <b>nota</b> (de quién es, ticket…). Quién y cuándo queda guardado y en la bitácora.</li>
 <li><b>Se respeta en cada barrido</b>: aunque el vCenter o GCP la vuelvan a reportar, sigue clasificada. No se escanea, no aparece como pendiente ni en el Reporte Linux.</li>
-<li>Para deshacerlo: entra a la clasificación, marca las VMs y pulsa <b>Regresar</b>; vuelven al inventario normal y al siguiente escaneo.</li>
+<li>Si ya tenía datos del SO, <b>sale de la lista de Servidores</b> (y de su CSV) y ninguna recolección, medición de cumplimiento, CVE, healthcheck ni programación la vuelve a tocar. Sus datos no se borran.</li>
+<li>En Servidores las casillas solo salen para quien tiene rol Operador o Administrador, y solo en servidores que vienen de VMware (los físicos o por IP no tienen VM que clasificar).</li>
+<li>Para deshacerlo: entra a la clasificación, marca las VMs y pulsa <b>Regresar</b>; vuelven al inventario normal (a Servidores si ya tenían datos, si no a Sin acceso) y al siguiente escaneo.</li>
 <li>La clasificación va por VM (en GCP, por instancia). Si un grupo administrado de GCP <b>recrea</b> la VM, la nueva llega sin clasificar.</li></ul>
 
 <h5 id="gcp"><i class="bi bi-google me-2"></i>Google Cloud: conexión</h5>
@@ -95,6 +97,35 @@
 <ul><li>Cada libro trae una hoja <b>Resumen</b> (cuenta, fecha, totales por estado, sitio o ambiente) y la hoja de datos con <b>encabezado fijo y filtros</b>.</li>
 <li>Coherencia: una fila por máquina (en GCP sin duplicados entre conexiones), RAM y swap en <b>GB como número</b> (se pueden sumar y ordenar), fechas <code>AAAA-MM-DD HH:MM</code>, IPs y UUID como texto, y celdas vacías cuando no hay dato (nunca «—» ni «pendiente»).</li>
 <li>Un mismo hostname puede salir dos veces en VMware si hay <b>clones</b> (p. ej. con nombre de producción en otro sitio): la columna «VM (VMware)» y el sitio los distinguen.</li></ul>
+
+<h5 id="vigilancia"><i class="bi bi-binoculars me-2"></i>Vigilancia de cambios (VMs nuevas, borradas, renombradas, apagadas)</h5>
+<p>Shikata detecta cambios comparando cada barrido de VMware o GCP contra el anterior, y además lee los <b>eventos del vCenter</b> para saber <b>quién</b> hizo cada cambio. Son seis piezas:</p>
+<ol>
+  <li><b>Barrido programado.</b> En <a href="/programaciones">Programaciones</a>, el tipo «Barrido de cambios (VMware + GCP)» solo consulta el vCenter y Google Cloud, no entra a ningún servidor y tarda uno o dos minutos. Cada una o dos horas es lo recomendado.</li>
+  <li><b>Alertas.</b> En <a href="/admin/alertas">Administración → Alertas de cambios</a> eliges a dónde avisar (Teams, webhook o correo) y qué tipos de cambio. Llega un mensaje por barrido, con <code>[PROD]</code> en las VMs de producción. «Se apagó» puede avisar solo las de producción.</li>
+  <li><b>Quién lo hizo.</b> Cada barrido lee los eventos de VMs del vCenter desde el barrido anterior (máximo 7 días hacia atrás): creación, clonado, borrado, encendido, apagado, renombre, reconfiguración y migración. En <a href="/cambios">Cambios</a> aparece la columna <i>Quién</i>, y en <a href="/cambios/eventos">Eventos del vCenter</a> está todo, incluido lo que pasó entre dos barridos. Una VM que se creó y se borró entre dos barridos aparece como «Creada y borrada entre barridos». Las migraciones automáticas de DRS no se leen.</li>
+  <li><b>Movimientos entre vCenters.</b> Si una VM deja un vCenter y aparece en otro de la misma cuenta con el mismo BIOS UUID o instanceUuid, se registra como «Se movió de vCenter» en lugar de «borrada» más «nueva».</li>
+  <li><b>Cuenta de solo lectura.</b> En cada barrido Shikata revisa los privilegios de la cuenta con la que se conecta al vCenter. Si tiene permisos de escritura, lo avisa en <a href="/conexiones">Conexiones</a> y en Cambios. Lo recomendable es una cuenta de servicio dedicada con el rol <b>Read-only</b> del vCenter, asignado en la raíz con «Propagate to children». Con ese rol también se pueden leer los eventos.</li>
+  <li><b>Integridad.</b> La bitácora, los cambios y los eventos llevan un sello encadenado (HMAC-SHA256 con una llave fuera de la base). Si alguien edita o borra un registro, <a href="/admin/integridad">Administración → Integridad de registros</a> dice cuál. El programador lo verifica una vez al día y, si algo no cuadra, avisa por los canales de alertas.</li>
+</ol>
+<p><b>En la página Cambios</b>: la columna <i>Origen</i> dice si fue VMware (con el <b>datacenter</b> de la VM debajo; si la VM ya no existe, el vCenter) o GCP (con el proyecto). El CSV trae la columna Datacenter y la de Quién.</p>
+<h6 id="campanita" class="mt-3"><i class="bi bi-bell me-1"></i>Campanita de notificaciones</h6>
+<ul>
+  <li>Arriba a la derecha. Muestra lo de los <b>últimos 7 días</b>: cambios importantes de VMware y GCP (nueva, borrada, renombrada, movida de vCenter, creada y borrada entre barridos, convertida en plantilla; «se apagó» solo si es de producción), agrupados por barrido; <b>corridas que fallaron</b>; y, para administradores, <b>registros alterados o borrados</b>.</li>
+  <li>El número rojo cuenta lo que llegó desde la última vez que <b>tú</b> la abriste. Al abrirla se borra el número; lo nuevo se ve resaltado.</li>
+  <li><b>Limpiar</b> vacía la lista <b>solo para ti</b>: a los demás usuarios les sigue saliendo. No borra nada: todo sigue en Cambios y en la bitácora.</li>
+  <li>Cada aviso lleva directo a lo que pasó (Cambios ya filtrado o la corrida). Se actualiza al cambiar de página.</li>
+</ul>
+<p class="small text-body-secondary">Límites: si nadie barre, nada se compara, aunque los eventos del vCenter cubren los huecos de hasta 7 días. Los cambios de IP no tienen evento en vCenter, así que no se sabe quién los hizo. Quien tenga la llave maestra y la base podría rehacer la cadena de sellos; por eso conviene que las alertas lleguen a otro sistema.</p>
+
+<h5 id="grupos"><i class="bi bi-grid-1x2 me-2"></i>Grupos de aplicación</h5>
+<p>Junta los servidores que forman un mismo aplicativo (por ejemplo 2 web, 3 de aplicación y 2 de base de datos) para verlos y reportarlos <b>como uno solo</b>. Menú <b>Inventario → Grupos de aplicación</b>.</p>
+<ul><li><b>Crear</b>: «Nuevo grupo» con nombre, descripción, responsable y criticidad. Si el inventario ya trae la columna «Aplicativo», «Crear desde Aplicativo» arma un grupo por cada valor y mete ahí sus servidores.</li>
+<li><b>Agregar servidores</b>: márcalos del inventario (con filtro) o pega una lista de hostnames, FQDN o IPs; lo que no se encuentre se avisa. Un servidor puede estar en varios grupos (p. ej. una base de datos compartida). A cada uno le puedes poner su <b>rol</b> (web, app, bd…).</li>
+<li><b>Pestañas</b>: <i>Servidores</i> (cumplimiento por estándar, CVE, software, healthcheck y sudo de cada miembro), <i>Cumplimiento CSD / CIS</i> (promedio por estándar, avance por servidor y los controles que fallan en el grupo, con dónde fallan), <i>Vulnerabilidades</i> (un renglón por aviso con cuántos y cuáles servidores lo tienen) y <i>Software</i> (producto y versión, dónde está y si corre).</li>
+<li><b>Escanear el grupo</b>: lanza sobre los miembros (o solo los marcados) la medición CSD / CIS Nivel 1 o 2, CVE, software, healthcheck, cuentas y sudo o postcuántico. Todo es <b>solo lectura</b> y usa los mismos lanzadores de cada módulo, incluida la autorización para producción.</li>
+<li><b>Reporte Excel</b>: Resumen, Servidores, Vulnerabilidades, una hoja de controles que fallan por estándar y Software. Usa la <b>última medición válida</b> de cada servidor: no vuelve a escanear.</li>
+<li>Borrar un grupo o quitar servidores <b>no</b> borra nada del inventario.</li></ul>
 
 <h5 id="csd"><i class="bi bi-shield-check me-2"></i>Cumplimiento CSD</h5>
 <p>Mide el cumplimiento del estándar de seguridad (CSD, basado en CIS Benchmark) en los servidores Linux con el motor <b>ReporteCsd v5</b> dentro de Shikata. Menú <b>Seguridad → Cumplimiento CSD</b>.</p>
@@ -320,7 +351,19 @@ Si la máquina estuvo apagada no se acumulan las que se perdieron: corre en el s
 <h5 id="seguridad"><i class="bi bi-shield-lock me-2"></i>Seguridad</h5>
 <ul><li>Contraseñas, llaves y passphrases se guardan cifradas (libsodium) con una llave maestra fuera de la base (<code>storage/llaves/maestra.key</code>). Nunca se muestran de nuevo. Si esa llave se pierde, hay que recapturar los secretos.</li>
 <li>El playbook es de <b>solo lectura</b>: no instala, no cambia nada y no deja archivos en los servidores. Las llaves se escriben un momento en un temporal privado de Shikata y se borran al terminar.</li>
-<li>Cada alta, cambio, corrida y acceso queda en la bitácora.</li></ul>
+<li>Cada alta, cambio, corrida y acceso queda en la bitácora, sellada contra ediciones (ver <a href="#vigilancia">Integridad</a>).</li></ul>
+<p class="mb-1"><b>Protecciones de la aplicación</b> (revisadas el 2026-12-08 con pruebas de ataque reales: XSS guardado y reflejado en todas las páginas, acceso entre cuentas, permisos por rol y CSRF):</p>
+<ul>
+  <li><b>Inicio de sesión:</b> contraseñas con hash moderno y reglas de complejidad; 5 fallas bloquean la cuenta 15 min; <b>20 fallas desde una misma IP</b> en 15 min frenan esa IP (prueba de contraseñas contra varios usuarios). El mensaje no dice si el usuario existe.</li>
+  <li><b>Sesiones:</b> cookie HttpOnly y SameSite (Secure con HTTPS), IDs largos y en modo estricto (no acepta IDs inventados), nuevo ID al entrar y al cambiar contraseña. Se cierran tras <b>2 h sin actividad</b> o <b>12 h</b> en total. Si cambias tu contraseña (o un administrador la resetea), <b>las demás sesiones abiertas de ese usuario se cierran</b>.</li>
+  <li><b>Permisos:</b> cada ruta exige su rol (Consulta, Operador, Administrador) y cada consulta filtra por la cuenta activa: cambiar el <code>?id=</code> en la URL no muestra datos de otra cuenta. Todo envío de formulario lleva token CSRF.</li>
+  <li><b>Cabeceras:</b> Content-Security-Policy (nada se carga de otros sitios, la app no se puede meter en un iframe ajeno), X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy y HSTS con HTTPS. No se anuncia la versión de PHP y los errores nunca salen en la página.</li>
+  <li><b>Ansible:</b> contraseñas y usuarios van al inventario marcados <code>!unsafe</code>: una contraseña con <code>{{ … }}</code> no puede ejecutar comandos en la máquina de Shikata. Los comandos se lanzan sin shell (sin inyección de comandos).</li>
+  <li><b>Archivos:</b> fotos validadas por su contenido real; zips revisados contra rutas <code>..</code>, enlaces simbólicos y bombas de descompresión; importar estándares (que traen playbooks) es solo de Administrador. Lo que Shikata crea queda solo para su usuario (<code>umask 077</code>): base, llaves, logs, respaldos.</li>
+  <li><b>Exportaciones:</b> en los CSV, un texto que empiece con <code>= + - @</code> se neutraliza para que Excel no lo ejecute como fórmula; los Excel guardan todo como texto.</li>
+  <li><b>Librerías:</b> <code>bin/librerias.sh revisar</code> corre <code>npm audit</code> y <code>pip-audit</code> (requiere internet). Al 2026-12-08: 0 vulnerabilidades conocidas.</li>
+</ul>
+<div class="alert alert-warning small"><b>Lo que depende de cómo se instala:</b> el servidor de PHP integrado (<code>php -S</code>) es para uso local: déjalo escuchando solo en <code>127.0.0.1</code>. Para que otros entren por la red usa Apache o nginx con PHP-FPM y <a href="#tls">HTTPS</a>. Protege la máquina donde vive Shikata: quien tenga su usuario del sistema tiene la llave maestra. Haz <a href="#respaldos">respaldos cifrados</a>.</div>
 
 <h5 id="instalar"><i class="bi bi-tools me-2"></i>Instalación, requisitos y uso sin internet (quien administra Shikata)</h5>
 <p>Shikata corre en un servidor dedicado, <b>incluso sin salida a internet</b>: todo lo que usa el navegador (Bootstrap, jQuery, iconos, fuentes, tablas) va dentro del proyecto en

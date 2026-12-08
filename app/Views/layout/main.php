@@ -8,6 +8,7 @@ $menu = [
     'Inventario' => [
         ['/', 'Tablero', 'speedometer2', 'consulta'],
         ['/servidores', 'Servidores', 'server', 'consulta'],
+        ['/grupos', 'Grupos de aplicación', 'grid-1x2', 'consulta'],
         ['/vmware', 'VMs en VMware', 'boxes', 'consulta'],
         ['/gcp', 'VMs en GCP', 'google', 'consulta'],
         ['/cambios', 'Cambios VMware/GCP', 'activity', 'consulta'],
@@ -25,6 +26,7 @@ $menu = [
     ],
     'Automatización' => [
         ['/programaciones', 'Programaciones', 'calendar-check', 'consulta'],
+        ['/admin/alertas', 'Alertas de cambios', 'bell', 'admin'],
     ],
     'Seguridad' => [
         ['/csd', 'Cumplimiento', 'shield-check', 'consulta'],
@@ -45,6 +47,7 @@ $menu = [
         ['/admin/usuarios', 'Usuarios y roles', 'people', 'admin'],
         ['/admin/cripto', 'Respaldos cifrados', 'safe', 'admin'],
         ['/admin/bitacora', 'Bitácora', 'clock-history', 'admin'],
+        ['/admin/integridad', 'Integridad de registros', 'patch-check', 'admin'],
     ],
 ];
 $cuentas = App\Core\Cuenta::disponibles();
@@ -109,6 +112,29 @@ $v = fn($f) => '?v=' . @filemtime(BASE_PATH . '/public' . $f);
       </form>
       <ul class="navbar-nav ms-auto align-items-center">
         <?php $lng = App\Core\I18n::idioma(); $aqui = $_SERVER['REQUEST_URI'] ?? '/'; ?>
+        <?php if ($cta): $ntf = App\Services\Notificaciones::lista((int) $cta['id']); ?>
+        <li class="nav-item dropdown" id="atlNotif">
+          <a class="nav-link position-relative" href="#" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-label="Notificaciones" title="Notificaciones">
+            <i class="bi bi-bell<?= $ntf['sin_leer'] ? '-fill' : '' ?>"></i>
+            <?php if ($ntf['sin_leer']): ?><span class="position-absolute badge rounded-pill text-bg-danger atl-notif-n" style="top:2px;right:-2px;font-size:.6rem"><?= $ntf['sin_leer'] > 99 ? '99+' : $ntf['sin_leer'] ?></span><?php endif ?>
+          </a>
+          <div class="dropdown-menu dropdown-menu-end p-0 shadow" style="width:380px;max-width:92vw">
+            <div class="d-flex align-items-center px-3 py-2 border-bottom"><b class="small">Notificaciones</b><span class="ms-2 small text-body-secondary">últimos 7 días</span>
+              <?php if ($ntf['items']): ?><button type="button" class="btn btn-link btn-sm ms-auto p-0 text-decoration-none" id="atlNotifLimpiar" title="Solo para ti: a los demás usuarios les siguen saliendo"><i class="bi bi-check2-all me-1"></i>Limpiar</button><?php endif ?></div>
+            <div style="max-height:420px;overflow-y:auto" id="atlNotifLista">
+            <?php foreach ($ntf['items'] as $n): ?>
+              <a class="dropdown-item d-flex gap-2 py-2 border-bottom text-wrap <?= $n['nueva'] ? 'bg-primary-subtle bg-opacity-25' : '' ?>" href="<?= e($n['url']) ?>">
+                <i class="bi bi-<?= e($n['icono']) ?> text-<?= e($n['color']) ?> mt-1"></i>
+                <span class="flex-grow-1" style="min-width:0"><span class="d-flex"><b class="small"><?= e($n['titulo']) ?></b><span class="ms-auto ps-2 text-body-secondary text-nowrap" style="font-size:.7rem"><?= fecha($n['fecha'], true) ?></span></span>
+                  <span class="d-block small text-body-secondary text-truncate"><?= e($n['texto']) ?></span></span>
+              </a>
+            <?php endforeach ?>
+            <?php if (!$ntf['items']): ?><div class="p-4 text-center small text-body-secondary"><i class="bi bi-bell-slash d-block fs-3 mb-1"></i>Nada nuevo en los últimos 7 días.</div><?php endif ?>
+            </div>
+            <div class="d-flex px-3 py-2 small"><a href="/cambios">Ver todos los cambios</a><?php if (puede('admin')): ?><a class="ms-auto" href="/admin/alertas"><i class="bi bi-gear me-1"></i>Alertas</a><?php endif ?></div>
+          </div>
+        </li>
+        <?php endif ?>
         <li class="nav-item dropdown">
           <a class="nav-link" href="#" data-bs-toggle="dropdown" aria-label="Idioma" title="Idioma"><i class="bi bi-translate me-1"></i><span class="small fw-semibold"><?= strtoupper($lng) ?></span></a>
           <ul class="dropdown-menu dropdown-menu-end">
@@ -227,6 +253,20 @@ $v = fn($f) => '?v=' . @filemtime(BASE_PATH . '/public' . $f);
 <script src="/assets/shikata-graficas.js<?= $v('/assets/shikata-graficas.js') ?>"></script>
 <script src="/assets/atalaya-progreso.js<?= $v('/assets/atalaya-progreso.js') ?>"></script>
 <script src="/assets/atalaya-tour.js<?= $v('/assets/atalaya-tour.js') ?>"></script>
+<script>
+// Campanita: al abrirla, lo que había queda como leído (el resaltado se conserva hasta la siguiente página)
+document.getElementById('atlNotif')?.addEventListener('shown.bs.dropdown', () => {
+  const n = document.querySelector('#atlNotif .atl-notif-n'); if (!n) return;
+  fetch('/notificaciones/vistas', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: '_csrf=' + encodeURIComponent(<?= json_encode(csrf_token()) ?>)})
+    .then(r => { if (r.ok) { n.remove(); document.querySelector('#atlNotif .bi-bell-fill')?.classList.replace('bi-bell-fill', 'bi-bell'); } });
+}, {once: true});
+document.getElementById('atlNotifLimpiar')?.addEventListener('click', (ev) => {
+  fetch('/notificaciones/limpiar', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: '_csrf=' + encodeURIComponent(<?= json_encode(csrf_token()) ?>)})
+    .then(r => { if (!r.ok) return;
+      document.getElementById('atlNotifLista').innerHTML = '<div class="p-4 text-center small text-body-secondary"><i class="bi bi-bell-slash d-block fs-3 mb-1"></i>Sin notificaciones. Aquí saldrá lo que pase de ahora en adelante.</div>';
+      document.querySelector('#atlNotif .atl-notif-n')?.remove(); document.querySelector('#atlNotif .bi-bell-fill')?.classList.replace('bi-bell-fill', 'bi-bell'); ev.target.closest('button')?.remove(); });
+});
+</script>
 <?= $scripts ?? '' ?>
 </body>
 </html>

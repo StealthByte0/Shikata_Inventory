@@ -56,13 +56,23 @@ $cuentaEst = array_count_values(array_column($clusters, 'estado'));
   </tbody></table></div>
   <p class="small text-body-secondary px-3 py-2 mb-0 border-top"><i class="bi bi-info-circle me-1"></i>Servidores de GCP en los que ya entró un usuario SSH. <b>IPs</b>: cada interfaz (nic0, nic1…) con sus IPs alias debajo, las que tenga.
     Para ver también las que aún no se conectan: <a href="/gcp">VMs en GCP</a>.</p>
-  <?php else: ?>
+  <?php else: $selec = puede('operador'); ?>
+  <?php if ($selec): ?>
+  <div class="d-flex flex-wrap align-items-center gap-2 px-3 py-2 border-bottom small">
+    <span class="text-body-secondary" id="srvSelN">Marca los servidores de VMware que en realidad son appliances o templates</span>
+    <?php foreach (App\Services\Marcas::CLASES as $clase => [, $plur, $ico, $color]): ?>
+      <button type="button" class="btn btn-sm btn-outline-<?= $color ?> srvMarca" data-clase="<?= $clase ?>" disabled data-bs-toggle="modal" data-bs-target="#mSrvMarca"
+        title="Salen de Servidores y ya no se recolectan, miden ni escanean"><i class="bi bi-<?= $ico ?> me-1"></i>Enviar a <?= e($plur) ?></button>
+    <?php endforeach ?>
+  </div>
+  <?php endif ?>
   <div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0 small atl-dt text-nowrap" data-estado="1">
     <thead class="table-light" data-tour="cabecera">
-      <tr><th>Servidor</th><th>Plataforma</th><th>Power</th><th>VM</th><th>DNS Name</th><th>Primary IP</th><th>Sitio</th><th class="border-end">OS según VMware</th>
+      <tr><?= $selec ? '<th class="no-orden"></th>' : '' ?><th>Servidor</th><th>Plataforma</th><th>Power</th><th>VM</th><th>DNS Name</th><th>Primary IP</th><th>Sitio</th><th class="border-end">OS según VMware</th>
       <th>Hostname</th><th>IP de acceso</th><th>SO</th><th>Kernel</th><th>CPU / RAM</th><th>Cluster HA</th><th>Aplicativo</th><th>Recolectado</th></tr></thead><tbody>
     <?php foreach ($filas as $s): ?>
       <tr data-href="/servidores/ver?id=<?= $s['id'] ?>">
+        <?php if ($selec): ?><td><?php if ($s['vm_id'] && $s['vm'] && !$s['desaparecida_en']): ?><input type="checkbox" class="form-check-input srvSel" value="<?= (int) $s['vm_id'] ?>" data-nombre="<?= e($s['hostname'] ?: $s['vm']) ?>" aria-label="Seleccionar"><?php endif ?></td><?php endif ?>
         <td><b><?= e($s['hostname'] ?: $s['vm']) ?></b><?= $s['equipo_ip'] !== null && !$s['vm'] ? ' <span class="badge text-bg-light border fw-normal" title="No viene de VMware: dado de alta en Equipos por IP">por IP</span>' : '' ?></td>
         <td data-search="<?= e($s['plataforma']) ?>"><?= App\Services\Plataforma::badge($s['plataforma']) ?></td><td><?= $s['vm'] ? $pw($s['power']) : '' ?><?= !empty($s['apagada_desde']) ? '<div class="text-body-secondary" style="font-size:.7rem" title="Apagada desde">' . fecha($s['apagada_desde'], true) . '</div>' : '' ?></td><td><?= e($s['vm'] ?? ($s['gcp']['nombre'] ?? '—')) ?></td><td><?= e($s['dns_name']) ?></td><td><code><?= e($s['ip_primaria'] ?? ($s['gcp']['ip_primaria'] ?? '')) ?></code></td>
         <td><?= $s['sitio_ef'] !== null ? e($s['sitio_ef']) : '<a href="/servidores/editar?id=' . (int) $s['id'] . '" class="text-warning small" title="No viene de VMware: captura su sitio" onclick="event.stopPropagation()"><i class="bi bi-pencil"></i> sin sitio</a>' ?></td><td class="border-end"><?= e($s['os_vmware']) ?></td>
@@ -150,12 +160,29 @@ $cuentaEst = array_count_values(array_column($clusters, 'estado'));
 </div>
 
 <?php if (puede('operador')): ?>
+<div class="modal fade" id="mSrvMarca" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+  <form method="post" action="/marcas/marcar" class="m-0" id="fSrvMarca"><?= csrf_field() ?><input type="hidden" name="clase" id="mSmClase"><input type="hidden" name="volver" value="servidores">
+  <div class="modal-header"><h5 class="modal-title"><i class="bi me-2" id="mSmIco"></i>Enviar <span id="mSmN">0</span> a <span id="mSmPlur"></span></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+  <div class="modal-body small">
+    <div class="mb-2 text-body-secondary" id="mSmLista"></div>
+    <ul class="mb-3"><li>Salen de la lista de <b>Servidores</b> y pasan a la pestaña <b id="mSmPlur2"></b>.</li>
+      <li>Ninguna recolección, medición de cumplimiento, CVE ni healthcheck los vuelve a intentar.</li>
+      <li>Sus datos no se borran. Si te equivocas, «Regresar» en esa pestaña los devuelve.</li></ul>
+    <label class="form-label">Tipo <span class="text-body-secondary">(opcional)</span></label>
+    <input name="marca_tipo" class="form-control form-control-sm mb-2" maxlength="60" list="mSmTipos" id="mSmTipo"><datalist id="mSmTipos"></datalist>
+    <label class="form-label">Nota <span class="text-body-secondary">(opcional)</span></label>
+    <textarea name="marca_nota" rows="2" class="form-control form-control-sm" maxlength="300" placeholder="Por qué, quién lo administra, ticket…"></textarea>
+    <div id="mSmVms"></div>
+  </div>
+  <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary"><i class="bi bi-send me-1"></i>Enviar</button></div>
+  </form>
+</div></div></div>
 <div class="modal fade" id="mRegresar" tabindex="-1" aria-labelledby="mRegresarT" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
   <form method="post" action="/marcas/quitar" class="m-0"><?= csrf_field() ?><input type="hidden" name="id" id="mRegId">
   <div class="modal-header"><h5 class="modal-title" id="mRegresarT"><i class="bi bi-arrow-counterclockwise text-primary me-2"></i>Regresar <span id="mRegNom"></span></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
   <div class="modal-body small">
     <p class="mb-2">Dejará de ser <span id="mRegClase">appliance</span><span id="mRegTipo"></span>:</p>
-    <ul class="mb-0"><li>Vuelve a aparecer en <b>«Sin acceso»</b>.</li><li>La <b>próxima recolección</b> intentará entrar con las credenciales de la cuenta.</li></ul>
+    <ul class="mb-0"><li>Regresa a la lista de <b>Servidores</b> (o a <b>«Sin acceso»</b> si nunca se pudo entrar).</li><li>La <b>próxima recolección</b> intentará entrar con las credenciales de la cuenta.</li></ul>
   </div>
   <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary"><i class="bi bi-arrow-counterclockwise me-1"></i>Regresar a la recolección</button></div>
   </form>
@@ -163,7 +190,31 @@ $cuentaEst = array_count_values(array_column($clusters, 'estado'));
 <?php endif ?>
 <?php ob_start() ?>
 <script>
-document.querySelectorAll('tr[data-href]').forEach(tr => tr.addEventListener('click', e => { if (!e.target.closest('a')) location = tr.dataset.href; }));
+document.querySelectorAll('tr[data-href]').forEach(tr => tr.addEventListener('click', e => { if (!e.target.closest('a, input, label')) location = tr.dataset.href; }));
+// Enviar a appliances / templates: la selección se guarda aunque la tabla cambie de página
+(() => {
+  const SEL = new Map(), CLASES = <?= json_encode(array_map(fn($c) => ['plur' => $c[1], 'ico' => $c[2], 'color' => $c[3], 'tipos' => $c[4]], App\Services\Marcas::CLASES)) ?>;
+  const pintar = () => {
+    const n = SEL.size, t = document.getElementById('srvSelN'); if (!t) return;
+    t.textContent = n ? n + ' seleccionado(s)' : 'Marca los servidores de VMware que en realidad son appliances o templates';
+    document.querySelectorAll('.srvMarca').forEach(b => b.disabled = !n);
+  };
+  document.addEventListener('change', e => {
+    const c = e.target.closest?.('.srvSel'); if (!c) return;
+    c.checked ? SEL.set(c.value, c.dataset.nombre) : SEL.delete(c.value); pintar();
+  });
+  // al dibujar otra página de la tabla, conservar las palomitas
+  document.addEventListener('draw.dt', () => document.querySelectorAll('.srvSel').forEach(c => c.checked = SEL.has(c.value)));
+  document.getElementById('mSrvMarca')?.addEventListener('show.bs.modal', e => {
+    if (!SEL.size) { e.preventDefault(); return; }
+    const k = e.relatedTarget.dataset.clase, c = CLASES[k], el = id => document.getElementById(id);
+    el('mSmClase').value = k; el('mSmN').textContent = SEL.size; el('mSmPlur').textContent = el('mSmPlur2').textContent = c.plur;
+    el('mSmIco').className = 'bi bi-' + c.ico + ' text-' + c.color + ' me-2';
+    el('mSmTipos').innerHTML = c.tipos.map(t => '<option value="' + t.replace(/"/g, '&quot;') + '">').join(''); el('mSmTipo').value = '';
+    const nom = [...SEL.values()]; el('mSmLista').textContent = nom.slice(0, 8).join(', ') + (nom.length > 8 ? ' y ' + (nom.length - 8) + ' más' : '');
+    el('mSmVms').innerHTML = ''; SEL.forEach((_, id) => { const i = document.createElement('input'); i.type = 'hidden'; i.name = 'vms[]'; i.value = id; el('mSmVms').appendChild(i); });
+  });
+})();
 document.getElementById('mRegresar')?.addEventListener('show.bs.modal', e => {
   const b = e.relatedTarget; document.getElementById('mRegId').value = b.dataset.id; document.getElementById('mRegNom').textContent = b.dataset.nombre;
   document.getElementById('mRegTipo').textContent = b.dataset.tipo ? ' (' + b.dataset.tipo + ')' : '';

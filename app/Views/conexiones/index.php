@@ -9,7 +9,10 @@
     <?php foreach ($vcenters as $v): ?>
       <tr><td><b><?= e($v['nombre']) ?></b><?= $v['activo'] ? '' : ' <span class="badge text-bg-secondary">inactivo</span>' ?></td><td><code><?= e($v['host']) ?>:<?= (int) $v['puerto'] ?></code></td><td><?= e($v['usuario']) ?></td><td><?= $sec(!empty($v['secreto'])) ?></td>
         <td><?= e($v['bastion'] ?? 'directo') ?></td>
-        <td class="small" id="vc<?= $v['id'] ?>"><?= $v['ultimo_error'] ? '<span class="text-danger">' . e(mb_substr($v['ultimo_error'], 0, 120)) . '</span>' : e($v['version'] ?? 'sin probar') ?></td>
+        <td class="small" id="vc<?= $v['id'] ?>"><?= $v['ultimo_error'] ? '<span class="text-danger">' . e(mb_substr($v['ultimo_error'], 0, 120)) . '</span>' : e($v['version'] ?? 'sin probar') ?>
+          <?php $px = json_decode((string) ($v['permisos_extra'] ?? ''), true); if ($v['permisos_en'] ?? null): ?><div><?= $px
+            ? '<span class="badge text-bg-warning" title="' . e(implode(', ', $px)) . '"><i class="bi bi-person-exclamation me-1"></i>' . count($px) . ' privilegios de escritura</span> <span class="text-body-secondary">usa una cuenta con rol «Read-only»</span>'
+            : '<span class="badge text-bg-success"><i class="bi bi-shield-check me-1"></i>solo lectura</span>' ?></div><?php endif ?></td>
         <td class="text-end text-nowrap">
           <button class="btn btn-sm btn-outline-success atl-probar" data-id="<?= $v['id'] ?>"><i class="bi bi-plug"></i> Probar</button>
           <a class="btn btn-sm btn-outline-primary" href="/conexiones/editar?tipo=vcenter&id=<?= $v['id'] ?>"><i class="bi bi-pencil"></i></a>
