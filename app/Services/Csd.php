@@ -482,7 +482,10 @@ class Csd
                 $cx = new Conexion();
                 [$vars, $env] = Recoleccion::conexionAnsible($c + ['_forks' => (int) Config::get('csd_forks', 10)], $cx, [
                     'ANSIBLE_CALLBACKS_ENABLED' => 'atalaya,atalaya_csd', 'ATALAYA_RESULTADO' => "$dir/res_$credId.json", 'ATALAYA_CSD_PROG' => "$dir/prog.tsv",
-                    'ANSIBLE_TASK_TIMEOUT' => (string) Config::get('csd_timeout_tarea', 900), 'ANSIBLE_GATHERING' => 'implicit']);
+                    'ANSIBLE_TASK_TIMEOUT' => (string) Config::get('csd_timeout_tarea', 900), 'ANSIBLE_GATHERING' => 'implicit',
+                    // Espera del prompt de sudo (Ansible usa ANSIBLE_TIMEOUT + 2): con 15 s, un sudo lento (sssd/LDAP) en UNA de las 276 tareas
+                    // tiraba toda la medición del servidor. El ConnectTimeout de ssh sigue en timeout_ssh, así que un host caído falla igual de rápido.
+                    'ANSIBLE_TIMEOUT' => (string) Config::get('csd_timeout_sudo', 60)]);
                 $hosts = [];
                 foreach ($lista as $id => $s) {
                     $h = ['ansible_host' => $s['ip_acceso']];
