@@ -17,6 +17,37 @@
   <?php endforeach ?>
 </div>
 
+<?php $ahora = time(); $enLinea = array_flip(array_map('intval', array_column($conectados, 'usuario_id'))); ?>
+<div class="atl-card mb-3">
+  <div class="card-header d-flex align-items-center">
+    <span><span class="atl-enlinea me-2"></span>Conectados ahora <small class="text-body-secondary fw-normal">(<?= count($enLinea) ?> <?= count($enLinea) === 1 ? 'usuario' : 'usuarios' ?><?= count($conectados) > count($enLinea) ? ', ' . count($conectados) . ' sesiones' : '' ?>)</small></span>
+    <small class="ms-auto text-body-secondary">Con la app abierta en los últimos <?= Auth::CONECTADO_MIN ?> min · <a href="/admin/usuarios">actualizar</a></small>
+  </div>
+  <?php if (!$conectados): ?>
+    <div class="card-body text-body-secondary small">Nadie más tiene la app abierta en este momento.</div>
+  <?php else: ?>
+  <div class="table-responsive">
+  <table class="table table-sm table-hover align-middle mb-0">
+    <thead><tr><th>Usuario</th><th>Rol</th><th>Conectado desde</th><th title="Tiempo desde que inició sesión">Tiempo conectado</th><th title="Última vez que abrió una página o hizo algo (las consultas automáticas no cuentan)">Última actividad</th><th>IP</th><th>Navegador</th></tr></thead>
+    <tbody>
+    <?php foreach ($conectados as $s):
+      $inact = $ahora - strtotime($s['actividad']); $soyYo = (int) $s['usuario_id'] === (int) $yo['id']; ?>
+      <tr>
+        <td><div class="d-flex align-items-center gap-2"><?= avatar($s) ?><div class="lh-sm"><b><?= e($s['nombre']) ?></b><?= $soyYo ? ' <span class="badge text-bg-light border">tú</span>' : '' ?><br><small class="text-body-secondary"><?= e($s['usuario']) ?></small></div></div></td>
+        <td><span class="atl-rol <?= e($s['rol']) ?>"><i class="bi bi-<?= $ico[$s['rol']] ?? 'person' ?>"></i><?= e(Auth::ROLES[$s['rol']][0] ?? $s['rol']) ?></span></td>
+        <td class="nowrap"><?= fecha($s['inicio'], true) ?></td>
+        <td class="nowrap"><b><?= duracion($ahora - strtotime($s['inicio'])) ?></b></td>
+        <td class="nowrap"><?= $inact < 120 ? '<span class="badge text-bg-success">activo ahora</span>' : ($inact < 900 ? '<span class="text-body-secondary">hace ' . duracion($inact) . '</span>' : '<span class="badge text-bg-warning" title="La pestaña sigue abierta pero no ha hecho nada">inactivo · ' . duracion($inact) . '</span>') ?></td>
+        <td class="font-monospace small"><?= e((string) $s['ip']) ?></td>
+        <td class="small" title="<?= e((string) $s['navegador']) ?>"><?= e(navegador_corto($s['navegador'])) ?></td>
+      </tr>
+    <?php endforeach ?>
+    </tbody>
+  </table>
+  </div>
+  <?php endif ?>
+</div>
+
 <div class="atl-card">
   <div class="card-header d-flex align-items-center">
     <span><i class="bi bi-people me-2"></i>Usuarios de Shikata <small class="text-body-secondary fw-normal">(<?= count($filas) ?>)</small></span>
@@ -30,7 +61,7 @@
       $bloq = $f['bloqueado_hasta'] && strtotime($f['bloqueado_hasta']) > time(); $soyYo = (int) $f['id'] === (int) $yo['id']; ?>
       <tr class="<?= $f['activo'] ? '' : 'opacity-50' ?>">
         <td><div class="d-flex align-items-center gap-2"><?= avatar($f) ?>
-          <div class="lh-sm"><b><?= e($f['nombre']) ?></b><?= $soyYo ? ' <span class="badge text-bg-light border">tú</span>' : '' ?><?= ($f['origen'] ?? 'local') === 'sso' ? ' <span class="badge text-bg-info" title="Entra con inicio de sesión único">SSO</span>' : '' ?><br><small class="text-body-secondary"><?= e($f['usuario']) ?><?= $f['correo'] ? ' · ' . e($f['correo']) : '' ?></small></div></div></td>
+          <div class="lh-sm"><b><?= e($f['nombre']) ?></b><?= isset($enLinea[(int) $f['id']]) ? ' <span class="atl-enlinea" title="Conectado ahora"></span>' : '' ?><?= $soyYo ? ' <span class="badge text-bg-light border">tú</span>' : '' ?><?= ($f['origen'] ?? 'local') === 'sso' ? ' <span class="badge text-bg-info" title="Entra con inicio de sesión único">SSO</span>' : '' ?><br><small class="text-body-secondary"><?= e($f['usuario']) ?><?= $f['correo'] ? ' · ' . e($f['correo']) : '' ?></small></div></div></td>
         <td><span class="atl-rol <?= e($f['rol']) ?>"><i class="bi bi-<?= $ico[$f['rol']] ?>"></i><?= e(Auth::ROLES[$f['rol']][0]) ?></span></td>
         <td><?php if (!$f['activo']): ?><span class="badge text-bg-secondary">Inactivo</span>
             <?php elseif ($bloq): ?><span class="badge text-bg-danger" title="hasta <?= fecha($f['bloqueado_hasta'], true) ?>"><i class="bi bi-lock"></i> Bloqueado</span>

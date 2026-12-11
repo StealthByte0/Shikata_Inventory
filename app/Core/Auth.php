@@ -56,6 +56,7 @@ class Auth
         if (!$r) { self::cerrar('usuario_inactivo'); return $u = null; }
         // Si la contraseña cambió (el usuario o un admin la reseteó), las demás sesiones abiertas se cierran
         if (isset($_SESSION['ph']) && !hash_equals($_SESSION['ph'], self::huellaPass($r['pass_hash']))) { self::cerrar('contrasena_cambiada'); return $u = null; }
+        self::marcarSesion((int) $r['id']);
         return $u = $r;
     }
 
@@ -142,8 +143,50 @@ class Auth
         $_SESSION['visto'] = time();
         $_SESSION['inicio'] = time();
         $_SESSION['ph'] = self::huellaPass($u['pass_hash']);
-        unset($_SESSION['csrf'], $_SESSION['sso']);
+        unset($_SESSION['csrf'], $_SESSION['sso'], $_SESSION['sk'], $_SESSION['sv'], $_SESSION['sa']);
+        self::marcarSesion((int) $u['id']);
         self::log((int) $u['id'], $u['usuario'], $evento, $detalle);
+    }
+
+    /** Minutos sin ninguna petición para dar a alguien por desconectado (la pestaña abierta pregunta cada 15 s) */
+    public const CONECTADO_MIN = 5;
+
+    /**
+     * Registro de la sesión en app_sesiones (quién está conectado). Se escribe a lo más una vez por minuto.
+     * «actividad» solo avanza con lo que hace la persona (abrir una página, enviar un formulario), no con las consultas de fondo.
+     */
+    private static function marcarSesion(int $uid): void
+    {
+        if (PHP_SAPI === 'cli') return;
+        try {
+            $t = time(); $ahora = date('Y-m-d H:i:s', $t);
+            $modo = $_SERVER['HTTP_SEC_FETCH_MODE'] ?? '';
+            $ruta = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+            $fondo = $modo !== '' ? ($modo !== 'navigate' && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET')
+                                  : (isset($_GET['json']) || in_array($ruta, ['/corridas/en-curso'], true));
+            if (empty($_SESSION['sk'])) {
+                $_SESSION['sk'] = bin2hex(random_bytes(16));
+                $ini = date('Y-m-d H:i:s', (int) ($_SESSION['inicio'] ?? $t));
+                DB::run('INSERT OR IGNORE INTO app_sesiones (clave, usuario_id, inicio, visto, actividad, ip, navegador) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                    [hash('sha256', $_SESSION['sk']), $uid, $ini, $ahora, $ahora, $_SERVER['REMOTE_ADDR'] ?? null, mb_substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 300)]);
+                $_SESSION['sv'] = $_SESSION['sa'] = $t;
+                return;
+            }
+            $act = !$fondo && $t - (int) ($_SESSION['sa'] ?? 0) >= 60;
+            if (!$act && $t - (int) ($_SESSION['sv'] ?? 0) < 60) return;
+            DB::run('UPDATE app_sesiones SET visto = ?' . ($act ? ', actividad = ?' : '') . ' WHERE clave = ? AND fin IS NULL',
+                $act ? [$ahora, $ahora, hash('sha256', $_SESSION['sk'])] : [$ahora, hash('sha256', $_SESSION['sk'])]);
+            $_SESSION['sv'] = $t; if ($act) $_SESSION['sa'] = $t;
+        } catch (\Throwable $e) {}   // el registro nunca debe impedir entrar
+    }
+
+    /** Sesiones abiertas ahora (con petición en los últimos CONECTADO_MIN minutos), la más reciente primero */
+    public static function conectados(): array
+    {
+        $limite = date('Y-m-d H:i:s', time() - self::CONECTADO_MIN * 60);
+        DB::run("DELETE FROM app_sesiones WHERE visto < ?", [date('Y-m-d H:i:s', time() - 30 * 86400)]);
+        return DB::all("SELECT s.*, u.usuario, u.nombre, u.rol, u.foto, u.correo FROM app_sesiones s JOIN app_usuarios u ON u.id = s.usuario_id
+                        WHERE s.fin IS NULL AND s.visto >= ? ORDER BY s.actividad DESC", [$limite]);
     }
 
     /** Huella corta del hash de la contraseña: si cambia, la sesión deja de valer */
@@ -152,6 +195,8 @@ class Auth
     public static function cerrar(string $motivo = 'logout'): void
     {
         if (!empty($_SESSION['uid'])) self::log((int) $_SESSION['uid'], null, $motivo === 'logout' ? 'logout' : 'sesion_cerrada', $motivo === 'logout' ? null : $motivo);
+        if (!empty($_SESSION['sk']))
+            try { DB::run("UPDATE app_sesiones SET fin = datetime('now','localtime'), motivo = ? WHERE clave = ? AND fin IS NULL", [$motivo, hash('sha256', $_SESSION['sk'])]); } catch (\Throwable $e) {}
         $_SESSION = [];
         session_regenerate_id(true);
     }

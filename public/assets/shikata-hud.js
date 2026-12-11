@@ -21,3 +21,27 @@ window.ShikataHud = (box, mapa, opc) => {
   let guardado = null; try { guardado = localStorage.getItem(KEY); } catch (e) {}
   poner(guardado === null ? true : guardado === '1');
 };
+
+/* Pantalla completa del diagrama: se lleva el mapa con su barra, la leyenda y el panel de detalle. Esc o el mismo botón regresan.
+   Si el navegador no deja (API no disponible), ocupa toda la ventana con CSS. */
+window.ShikataPantalla = (zona, boton, alCambiar) => {
+  const btn = document.getElementById(boton); if (!zona || !btn) return;
+  const api = !!(zona.requestFullscreen && document.fullscreenEnabled);
+  const dentro = () => document.fullscreenElement === zona || zona.classList.contains('sg-pantalla-fija');
+  const pinta = () => {
+    const on = dentro();
+    btn.innerHTML = `<i class="bi bi-${on ? 'fullscreen-exit' : 'fullscreen'}"></i>`;
+    btn.title = on ? 'Salir de pantalla completa (Esc)' : 'Pantalla completa';
+    btn.setAttribute('aria-pressed', on); btn.classList.toggle('active', on);
+    document.body.classList.toggle('overflow-hidden', zona.classList.contains('sg-pantalla-fija'));
+    if (alCambiar) [180, 900].forEach(t => setTimeout(() => alCambiar(on), t));   // cuando el lienzo ya tiene su nuevo tamaño, y otra vez cuando se acomodan los puntos
+  };
+  btn.addEventListener('click', () => {
+    if (dentro()) { if (document.fullscreenElement) document.exitFullscreen(); else { zona.classList.remove('sg-pantalla-fija'); pinta(); } return; }
+    if (api) zona.requestFullscreen().catch(() => { zona.classList.add('sg-pantalla-fija'); pinta(); });
+    else { zona.classList.add('sg-pantalla-fija'); pinta(); }
+  });
+  document.addEventListener('fullscreenchange', pinta);
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && zona.classList.contains('sg-pantalla-fija')) { zona.classList.remove('sg-pantalla-fija'); pinta(); } });
+  pinta();
+};

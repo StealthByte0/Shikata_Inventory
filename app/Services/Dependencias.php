@@ -201,7 +201,9 @@ class Dependencias
             foreach ($sel as $id => $s) {
                 $f = "$dir/rep/s$id.txt";
                 $crudo = is_file($f) ? (string) file_get_contents($f) : null;
-                $eid = self::guardar($cuenta, $corrida, $s, $crudo, $crudo === null ? ($fallos[$id] ?? 'No se trajo la lectura (revisa el log de Ansible)') : null);
+                // Un servidor que no se pudo guardar no tumba la corrida: se anota y se sigue con los demás
+                try { $eid = DB::reintentar(fn() => self::guardar($cuenta, $corrida, $s, $crudo, $crudo === null ? ($fallos[$id] ?? 'No se trajo la lectura (revisa el log de Ansible)') : null)); }
+                catch (\Throwable $t) { $log("  ✖ {$s['hostname']}: no se pudo guardar: " . $t->getMessage()); continue; }
                 $e = DB::one('SELECT * FROM dep_escaneos WHERE id = ?', [$eid]);
                 if ($e['estado'] !== 'ok') { $log("  ✖ {$s['hostname']}: " . mb_substr((string) $e['error'], 0, 300)); continue; }
                 $ok++; $tf += $e['flujos']; $tn += $e['nuevos'];
@@ -211,7 +213,7 @@ class Dependencias
             @rename("$dir/ansible.out", BASE_PATH . "/storage/corridas/{$corrida}_ansible.log");
             Csd::borrarDir($dir);
         }
-        self::podar($cuenta);
+        try { DB::reintentar(fn() => self::podar($cuenta)); } catch (\Throwable $t) { $log('⚠ No se pudo podar el historial (se hace en la siguiente corrida): ' . $t->getMessage()); }
         if (array_filter($sel, fn($s) => $s['prod'])) Auth::evento('dep_produccion', 'Dependencias (solo lectura) en ' . count(array_filter($sel, fn($s) => $s['prod'])) . " servidor(es) de producción, corrida #$corrida");
         return "Dependencias: $ok de " . count($sel) . " servidor(es) · $tf flujos ($tn nuevos)" . (count($sel) - $ok ? ', ' . (count($sel) - $ok) . ' con error' : '') . ($saltados ? ', ' . count($saltados) . ' saltados' : '');
     }

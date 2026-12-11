@@ -189,6 +189,8 @@
 <p><b>Cómo se usa:</b> rueda del mouse = zoom; arrastrar el fondo = moverte; arrastrar un punto = acomodarlo (con <kbd>Shift</kbd> se queda fijo donde lo sueltes); pasar el mouse = resalta sus vecinos; <b>clic</b> = lo fija y en <b>Detalle</b> lista sus relaciones (clic en una para saltar a ella); <b>doble clic</b> = abre el servidor, cluster o producto. El buscador resalta lo que coincide y centra el mapa ahí.</p>
 <p><b>Color:</b> por tipo de punto (servidor, host ESX, cluster, software, sitio/aplicativo), o solo los servidores por su <b>peor aviso de vulnerabilidades</b> o por su <b>último healthcheck</b>. El borde oscuro marca producción. El filtro de sitio y el botón <i class="bi bi-table"></i> (tabla con los puntos que no son servidores y cuántas relaciones tiene cada uno) sirven si se te dificulta distinguir colores.</p>
 
+<p><b>Pantalla completa:</b> el botón <i class="bi bi-fullscreen"></i> (a la derecha de la barra del mapa) pone el diagrama en toda la pantalla, junto con su leyenda y el panel de Detalle. Sales con <kbd>Esc</kbd> o con el mismo botón. Funciona igual en el mapa de <a href="#dependencias">Dependencias</a> (general y de cada servidor). El botón <i class="bi bi-aspect-ratio"></i> <b>Ajustar</b> acomoda el zoom para ver todo el diagrama.</p>
+
 <h5 id="estandares"><i class="bi bi-collection me-2"></i>Estándares: CSD, CIS Nivel 1 y CIS Nivel 2</h5>
 <p>Shikata mide contra varios estándares. Menú <b>Seguridad → Estándares (CSD / CIS)</b>:</p>
 <ul>
@@ -382,6 +384,7 @@ Si la máquina estuvo apagada no se acumulan las que se perdieron: corre en el s
 <ul><li><b>Administrador</b>: todas las cuentas, crea usuarios, asigna cuentas, ve la bitácora.</li>
 <li><b>Operador</b>: en sus cuentas configura conexiones, lanza barridos y recolecciones y edita el inventario.</li>
 <li><b>Consulta</b>: solo ve el inventario de sus cuentas.</li></ul>
+<p><b>Conectados ahora</b> (Administración → Usuarios y roles): quién tiene la app abierta en los últimos 5 minutos, desde qué hora entró, cuánto tiempo lleva conectado, su última actividad, IP y navegador. La <b>última actividad</b> solo cuenta lo que hace la persona (abrir páginas, enviar formularios); las consultas automáticas de la página, como el progreso de una corrida, no cuentan. Por eso alguien puede salir <i>conectado pero inactivo</i> si dejó la pestaña abierta. En la lista de usuarios, el punto verde marca a los que están conectados. Al cerrar sesión, o cuando la sesión vence por inactividad (2 h) o por duración máxima (12 h), la persona deja de aparecer. El historial de sesiones se guarda 30 días.</p>
 
 <h5 id="seguridad"><i class="bi bi-shield-lock me-2"></i>Seguridad</h5>
 <ul><li>Contraseñas, llaves y passphrases se guardan cifradas (libsodium) con una llave maestra fuera de la base (<code>storage/llaves/maestra.key</code>). Nunca se muestran de nuevo. Si esa llave se pierde, hay que recapturar los secretos.</li>

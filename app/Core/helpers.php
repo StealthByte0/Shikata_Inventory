@@ -57,6 +57,27 @@ function log_humano(string $log): string
     return implode("\n", $out);
 }
 
+/** Duración legible: 45 s, 12 min, 3 h 20 min, 2 d 4 h */
+function duracion(int $seg): string
+{
+    $seg = max(0, $seg);
+    if ($seg < 60) return $seg . ' s';
+    if ($seg < 3600) return intdiv($seg, 60) . ' min';
+    if ($seg < 86400) { $m = intdiv($seg % 3600, 60); return intdiv($seg, 3600) . ' h' . ($m ? " $m min" : ''); }
+    $h = intdiv($seg % 86400, 3600); return intdiv($seg, 86400) . ' d' . ($h ? " $h h" : '');
+}
+
+/** Navegador y sistema a partir del User-Agent: «Chrome · Windows» */
+function navegador_corto(?string $ua): string
+{
+    $ua = (string) $ua; if ($ua === '') return '';
+    $n = match (true) { str_contains($ua, 'Edg/') => 'Edge', str_contains($ua, 'OPR/') => 'Opera', str_contains($ua, 'Firefox/') => 'Firefox',
+        str_contains($ua, 'Chrome/') => 'Chrome', str_contains($ua, 'Safari/') => 'Safari', str_starts_with($ua, 'curl/') => 'curl', default => 'Otro' };
+    $s = match (true) { str_contains($ua, 'Windows') => 'Windows', str_contains($ua, 'Android') => 'Android', str_contains($ua, 'iPhone') || str_contains($ua, 'iPad') => 'iOS',
+        str_contains($ua, 'Mac OS') => 'macOS', str_contains($ua, 'Linux') => 'Linux', default => '' };
+    return $n . ($s ? " · $s" : '');
+}
+
 /** url('servidores/ver', ['id'=>3]) -> /servidores/ver?id=3 */
 function url(string $ruta = '', array $q = []): string
 {

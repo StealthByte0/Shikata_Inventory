@@ -194,7 +194,7 @@ $v = fn($f) => '?v=' . @filemtime(BASE_PATH . '/public' . $f);
             if (!$vis) continue; ?>
             <li class="nav-header"><?= e($grupo) ?></li>
             <?php foreach ($vis as [$r, $txt, $ico]): ?>
-              <li class="nav-item"><a href="<?= $r ?>" class="nav-link <?= $r === $mejor ? 'active' : '' ?>"><i class="nav-icon bi bi-<?= $ico ?>"></i><p><?= e($txt) ?></p></a></li>
+              <li class="nav-item"><a href="<?= $r ?>" class="nav-link <?= $r === $mejor ? 'active' : '' ?>" title="<?= e($txt) ?>"><i class="nav-icon bi bi-<?= $ico ?>"></i><p><?= e($txt) ?></p></a></li>
             <?php endforeach ?>
           <?php endforeach ?>
         </ul>

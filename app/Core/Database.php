@@ -65,12 +65,30 @@ class Database
         self::run("UPDATE $tabla SET $set WHERE id = ?", [...array_values($d), $id]);
     }
 
+    /**
+     * Transacción de escritura con BEGIN IMMEDIATE: aparta el candado de escritura desde el inicio y, si otro proceso
+     * lo tiene, espera (busy_timeout). Con BEGIN normal, una transacción que primero lee y luego escribe falla al instante
+     * con «database is locked» si otro proceso escribió en medio (pasó en una corrida de Dependencias al guardar).
+     */
     public static function transaccion(callable $fn): mixed
     {
         $pdo = self::pdo();
         if ($pdo->inTransaction()) return $fn();   // anidada: la de afuera confirma o deshace todo
-        $pdo->beginTransaction();
-        try { $r = $fn(); $pdo->commit(); return $r; } catch (\Throwable $t) { $pdo->rollBack(); throw $t; }
+        $pdo->exec('BEGIN IMMEDIATE');
+        try { $r = $fn(); $pdo->exec('COMMIT'); return $r; }
+        catch (\Throwable $t) { if ($pdo->inTransaction()) $pdo->exec('ROLLBACK'); throw $t; }
+    }
+
+    /** Reintenta $fn si la base está ocupada (otro proceso escribiendo); cualquier otro error sale de inmediato */
+    public static function reintentar(callable $fn, int $veces = 4): mixed
+    {
+        for ($i = 1; ; $i++) {
+            try { return $fn(); }
+            catch (\PDOException $e) {
+                if ($i >= $veces || !preg_match('/database is locked|database is busy|SQLITE_BUSY/i', $e->getMessage())) throw $e;
+                usleep(500000 * $i);
+            }
+        }
     }
 
     /**

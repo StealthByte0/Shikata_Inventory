@@ -15,7 +15,7 @@ $nomN = array_column($g['nodos'], 'l', 'id');
 $filasT = array_map(fn($l) => [$nomN[$l[0]] ?? $l[0], $nomN[$l[1]] ?? $l[1], implode(' | ', $l[2]['p']), $l[2]['v']], $g['ligas']);
 usort($filasT, fn($a, $b) => $b[3] <=> $a[3]);
 ?>
-<div class="row g-3">
+<div class="row g-3 sg-pantalla" id="dZona">
   <div class="col-xl-9">
     <div class="atl-card">
       <div class="card-header d-flex flex-wrap align-items-center gap-2">
@@ -28,13 +28,14 @@ usort($filasT, fn($a, $b) => $b[3] <=> $a[3]);
             <option value="tipo">Color: por función</option><option value="cve">Color: vulnerabilidades</option><option value="sal">Color: healthcheck</option></select>
           <button class="btn btn-sm btn-outline-primary" id="dEstilo" title="Cambiar entre estilo futuro y clásico" aria-pressed="false"></button>
           <button class="btn btn-sm btn-outline-primary" id="dFlujo" title="Ver cómo fluyen las conexiones" aria-pressed="false"><i class="bi bi-wind me-1"></i>Flujo</button>
-          <button class="btn btn-sm btn-outline-secondary" id="dAjustar" title="Ver todo"><i class="bi bi-arrows-fullscreen"></i></button>
+          <button class="btn btn-sm btn-outline-secondary" id="dAjustar" title="Ajustar: ver todo el diagrama"><i class="bi bi-aspect-ratio"></i></button>
           <button class="btn btn-sm btn-outline-secondary" id="dPausa" title="Pausar o reanudar el movimiento"><i class="bi bi-pause-fill"></i></button>
           <button class="btn btn-sm btn-outline-secondary" id="dTabla" title="Ver como tabla"><i class="bi bi-table"></i></button>
+          <button class="btn btn-sm btn-outline-secondary" id="dPantalla" title="Pantalla completa" aria-pressed="false"><i class="bi bi-fullscreen"></i></button>
         </div>
       </div>
-      <div id="dMapa" style="height:<?= $alto ?? 'calc(100vh - 250px)' ?>;min-height:480px;cursor:grab;touch-action:none"></div>
-      <div id="dMapaTabla" class="d-none p-3" style="max-height:<?= $alto ?? 'calc(100vh - 250px)' ?>;overflow:auto">
+      <div id="dMapa" class="sg-pantalla-lienzo" style="height:<?= $alto ?? 'calc(100vh - 250px)' ?>;min-height:480px;cursor:grab;touch-action:none"></div>
+      <div id="dMapaTabla" class="d-none p-3 sg-pantalla-tabla" style="max-height:<?= $alto ?? 'calc(100vh - 250px)' ?>;overflow:auto">
         <table class="table table-sm small"><thead><tr><th>Origen (cliente)</th><th>Destino (servicio)</th><th>Servicios · puerto · proceso</th><th class="text-end">Fotos</th></tr></thead><tbody>
           <?php foreach ($filasT as [$o, $d, $s, $v]): ?><tr><td><?= e($o) ?></td><td><?= e($d) ?></td><td class="text-body-secondary"><?= e($s) ?></td><td class="text-end"><?= (int) $v ?></td></tr><?php endforeach ?>
         </tbody></table>
@@ -120,6 +121,7 @@ usort($filasT, fn($a, $b) => $b[3] <=> $a[3]);
   ley('tipo');
   $('dModo').addEventListener('change', ev => { m.modo(ev.target.value); ley(ev.target.value); });
   $('dAjustar').addEventListener('click', () => m.ajustar());
+  ShikataPantalla($('dZona'), 'dPantalla', () => m.ajustar());
   $('dTabla').addEventListener('click', () => { box.classList.toggle('d-none'); $('dMapaTabla').classList.toggle('d-none'); if (!box.classList.contains('d-none')) m.ajustar(); });
   let p = false; $('dPausa').addEventListener('click', ev => { p = !p; m.pausar(p); ev.currentTarget.innerHTML = `<i class="bi bi-${p ? 'play' : 'pause'}-fill"></i>`; if (!p) m.animar(); });
   let tb; $('dBuscar').addEventListener('input', ev => { clearTimeout(tb); tb = setTimeout(() => m.buscar(ev.target.value), 200); });

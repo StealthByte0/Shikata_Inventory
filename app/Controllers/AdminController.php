@@ -13,7 +13,7 @@ class AdminController extends Controller
         $porRol = [];
         foreach ($filas as $f) if ($f['activo']) $porRol[$f['rol']] = ($porRol[$f['rol']] ?? 0) + 1;
         $this->render('admin/usuarios', ['titulo' => 'Usuarios y roles', 'filas' => $filas, 'porRol' => $porRol,
-            'yo' => Auth::usuario(), 'temporal' => $_SESSION['pass_temporal'] ?? null]);
+            'yo' => Auth::usuario(), 'temporal' => $_SESSION['pass_temporal'] ?? null, 'conectados' => Auth::conectados()]);
         unset($_SESSION['pass_temporal']);
     }
 

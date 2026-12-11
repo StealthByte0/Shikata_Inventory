@@ -70,3 +70,9 @@ a.sg-bh-f:hover { background:var(--bs-tertiary-bg); }
 @keyframes sgVivo { 50% { opacity:.25; } }
 @media (prefers-reduced-motion: reduce) { .sg-hud .vivo { animation:none; } }
 .sg-lienzo-futuro { background:#02050c; }
+
+/* Pantalla completa de los diagramas (mapa de relaciones, dependencias) */
+.sg-pantalla:fullscreen, .sg-pantalla.sg-pantalla-fija { background: var(--bs-body-bg); padding: 1rem; margin: 0 !important; overflow: auto; }
+.sg-pantalla.sg-pantalla-fija { position: fixed; inset: 0; z-index: 1090; }
+.sg-pantalla:fullscreen .sg-pantalla-lienzo, .sg-pantalla.sg-pantalla-fija .sg-pantalla-lienzo { height: calc(100vh - 7.5rem) !important; max-height: none !important; }
+.sg-pantalla:fullscreen .sg-pantalla-tabla, .sg-pantalla.sg-pantalla-fija .sg-pantalla-tabla { max-height: calc(100vh - 7.5rem) !important; }

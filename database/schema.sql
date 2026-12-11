@@ -25,6 +25,18 @@ CREATE TABLE IF NOT EXISTS app_bitacora (
     fecha TEXT DEFAULT (datetime('now','localtime'))
 );
 CREATE INDEX IF NOT EXISTS ix_app_bitacora ON app_bitacora(fecha);
+-- Sesiones abiertas en la app (quién está conectado y desde cuándo). clave = sha256 de un token propio de la sesión, nunca el ID de sesión de PHP.
+CREATE TABLE IF NOT EXISTS app_sesiones (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    clave TEXT NOT NULL UNIQUE,
+    usuario_id INTEGER NOT NULL,
+    inicio TEXT NOT NULL,
+    visto TEXT NOT NULL,          -- última petición, también las de fondo (progreso, campanita): la pestaña sigue abierta
+    actividad TEXT NOT NULL,      -- última vez que el usuario abrió una página o hizo algo
+    ip TEXT, navegador TEXT,
+    fin TEXT, motivo TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_app_sesiones ON app_sesiones(fin, visto);
 
 -- Cuentas (clientes). Un admin ve todas; los demás solo las asignadas.
 CREATE TABLE IF NOT EXISTS cuentas (

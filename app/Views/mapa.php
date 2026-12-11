@@ -32,7 +32,7 @@ $hubs = array_filter($g['nodos'], fn($n) => $n['t'] !== 'srv'); usort($hubs, fn(
   </form>
 </div>
 
-<div class="row g-3">
+<div class="row g-3 sg-pantalla" id="mZona">
   <div class="col-xl-9">
     <div class="atl-card">
       <div class="card-header d-flex flex-wrap align-items-center gap-2">
@@ -45,13 +45,14 @@ $hubs = array_filter($g['nodos'], fn($n) => $n['t'] !== 'srv'); usort($hubs, fn(
             <option value="tipo">Color: por tipo</option><option value="cve">Color: vulnerabilidades</option><option value="sal">Color: healthcheck</option>
           </select>
           <button class="btn btn-sm btn-outline-primary" id="mEstilo" title="Cambiar entre estilo futuro y clásico" aria-pressed="false"></button>
-          <button class="btn btn-sm btn-outline-secondary" id="mAjustar" title="Ver todo"><i class="bi bi-arrows-fullscreen"></i></button>
+          <button class="btn btn-sm btn-outline-secondary" id="mAjustar" title="Ajustar: ver todo el diagrama"><i class="bi bi-aspect-ratio"></i></button>
           <button class="btn btn-sm btn-outline-secondary" id="mPausa" title="Pausar o reanudar el movimiento"><i class="bi bi-pause-fill"></i></button>
           <button class="btn btn-sm btn-outline-secondary" id="mTabla" title="Ver como tabla"><i class="bi bi-table"></i></button>
+          <button class="btn btn-sm btn-outline-secondary" id="mPantalla" title="Pantalla completa" aria-pressed="false"><i class="bi bi-fullscreen"></i></button>
         </div>
       </div>
-      <div id="mapa" style="height:calc(100vh - 250px);min-height:480px;cursor:grab;touch-action:none"></div>
-      <div id="mapaTabla" class="d-none p-3" style="max-height:calc(100vh - 250px);overflow:auto">
+      <div id="mapa" class="sg-pantalla-lienzo" style="height:calc(100vh - 250px);min-height:480px;cursor:grab;touch-action:none"></div>
+      <div id="mapaTabla" class="d-none p-3 sg-pantalla-tabla" style="max-height:calc(100vh - 250px);overflow:auto">
         <table class="table table-sm small"><thead><tr><th>Punto</th><th>Tipo</th><th class="text-end">Relaciones</th><th>Detalle</th></tr></thead><tbody>
           <?php foreach ($hubs as $n): ?><tr><td><?= !empty($n['h']) ? '<a href="' . e($n['h']) . '">' . e($n['l']) . '</a>' : e($n['l']) ?></td><td><?= e(Mapa::TIPOS[$n['t']][0]) ?></td><td class="text-end"><?= $n['k'] ?></td><td class="text-body-secondary"><?= e($n['d'] ?? '') ?></td></tr><?php endforeach ?>
         </tbody></table>
@@ -105,6 +106,7 @@ $hubs = array_filter($g['nodos'], fn($n) => $n['t'] !== 'srv'); usort($hubs, fn(
   pintarLeyenda('tipo');
   document.getElementById('mModo').addEventListener('change', ev => { m.modo(ev.target.value); pintarLeyenda(ev.target.value); });
   document.getElementById('mAjustar').addEventListener('click', () => m.ajustar());
+  ShikataPantalla(document.getElementById('mZona'), 'mPantalla', () => m.ajustar());
   let pausado = false;
   document.getElementById('mPausa').addEventListener('click', ev => { pausado = !pausado; m.pausar(pausado); ev.currentTarget.innerHTML = `<i class="bi bi-${pausado ? 'play' : 'pause'}-fill"></i>`; if (!pausado) m.animar(); });
   let tb; document.getElementById('mBuscar').addEventListener('input', ev => { clearTimeout(tb); tb = setTimeout(() => m.buscar(ev.target.value), 200); });
