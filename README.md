@@ -11,8 +11,14 @@ Everything runs **from one server, without agents**: Shikata connects over SSH (
 | Login | Dashboard |
 |---|---|
 | ![Shikata login](docs/screenshots/login.png) | ![Shikata dashboard](docs/screenshots/dashboard.png) |
+| **Server inventory** (VMware + what each server reports) | **Relationship map** (site → vSphere cluster → ESX host → server) |
+| ![Server inventory](docs/screenshots/servers.png) | ![Relationship map](docs/screenshots/map.png) |
+| **Discovered software** | **Vulnerabilities (Red Hat OVAL)** |
+| ![Discovered software](docs/screenshots/discovery.png) | ![Vulnerabilities](docs/screenshots/vulnerabilities.png) |
+| **VMs in VMware** | |
+| ![VMs in VMware](docs/screenshots/vmware.png) | |
 
-*Spanish UI shown; switch to English from the top bar or the login page. Customer data in the dashboard has been blurred.*
+*Screenshots come from a demo database: every hostname, IP address (RFC 5737 / RFC 6598 ranges), site, account and user is fictitious. The UI is partially translated; some labels still show in Spanish.*
 
 ## Features
 
