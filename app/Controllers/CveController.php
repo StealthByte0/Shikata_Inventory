@@ -77,7 +77,7 @@ class CveController extends Controller
         Trabajos::limpiarHuerfanas();
         $c = DB::one("SELECT * FROM corridas WHERE id = ? AND cuenta_id = ? AND tipo = 'cve'", [$this->id(), Cuenta::id()]);
         if (!$c) $this->json(['ok' => false]);
-        $this->json(['ok' => true, 'estado' => $c['estado'], 'resumen' => $c['resumen'], 'p' => Progreso::leer($c),
+        $this->json(['ok' => true, 'estado' => $c['estado'], 'resumen' => error_humano($c['resumen']), 'p' => Progreso::leer($c),
             'log' => (string) @file_get_contents(BASE_PATH . "/storage/corridas/{$c['id']}.log")]);
     }
 
@@ -159,7 +159,7 @@ class CveController extends Controller
     public function subirFuente(): void
     {
         $f = $_FILES['oval'] ?? null; $v = (string) $this->input('ver');
-        if (!$f || $f['error'] !== UPLOAD_ERR_OK || !isset(Cve::FUENTES['rhel']['versiones'][$v])) { flash('Escoge la versión y el archivo rhel-N.oval.xml.bz2.', 'error'); $this->redirect('/cve/fuentes'); }
+        if (!$f || $f['error'] !== UPLOAD_ERR_OK || !isset(Cve::FUENTES['rhel']['versiones'][$v])) { flash('Escoge la versión y el archivo rhel-N.oval.xml.bz2 (para RHEL 7, rhel-7-els.oval.xml.bz2).', 'error'); $this->redirect('/cve/fuentes'); }
         try { $r = Cve::actualizarFuente('rhel', $v, $f['tmp_name']); Auth::evento('cve_fuentes', "Subió la fuente de RHEL $v"); flash("Fuente cargada. $r"); }
         catch (\Throwable $t) { flash($t->getMessage(), 'error'); }
         $this->redirect('/cve/fuentes');

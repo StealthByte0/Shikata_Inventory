@@ -23,6 +23,14 @@ class Tablero
             'cis' => self::cis($cuenta),
             'cve' => self::cve($cuenta),
             'acc' => self::accesos($cuenta),
+            'parches' => self::antiguedad($cuenta, 'ultimo_parche'),
+            'reinicios' => self::antiguedad($cuenta, 'ultimo_reinicio'),
+            'ambientes' => self::ambientes($cuenta),
+            'dsc' => self::descubrimiento($cuenta),
+            'salud' => self::salud($cuenta),
+            'clusters' => self::clusters($cuenta),
+            'pqc' => self::postcuantico($cuenta),
+            'vmware' => self::vmware($cuenta),
         ];
     }
 
@@ -147,5 +155,87 @@ class Tablero
                       FROM cis_aplicaciones WHERE cuenta_id = ?", [$c]);
         $reglas = 0; foreach (DB::all("SELECT corregidas FROM cis_aplicaciones WHERE cuenta_id = ? AND modo = 'aplicar'", [$c]) as $x) $reglas += count(json_decode((string) $x['corregidas'], true) ?: []);
         return ['sims' => (int) $a['sims'], 'apl' => (int) $a['apl'], 'srv' => (int) $a['srv'], 'reglas' => $reglas];
+    }
+    /** Servidores activos por días desde una fecha (último parche o último reinicio): ≤30 / 31–90 / 91–180 / >180 / sin dato */
+    private static function antiguedad(int $c, string $col): array
+    {
+        $col = in_array($col, ['ultimo_parche', 'ultimo_reinicio'], true) ? $col : 'ultimo_parche';
+        $r = ['d30' => 0, 'd90' => 0, 'd180' => 0, 'viejo' => 0, 'sin' => 0, 'total' => 0];
+        foreach (DB::all("SELECT CAST(julianday('now','localtime') - julianday($col) AS INTEGER) d FROM servidores WHERE cuenta_id = ? AND estado = 'activo'", [$c]) as $x) {
+            $d = $x['d']; $r['total']++;
+            $r[$d === null || $d < 0 ? 'sin' : ($d <= 30 ? 'd30' : ($d <= 90 ? 'd90' : ($d <= 180 ? 'd180' : 'viejo')))]++;
+        }
+        return $r;
+    }
+
+    /** Servidores activos por ambiente (Producción, Desarrollo…; los nombres los define cada cuenta) */
+    private static function ambientes(int $c): array
+    {
+        $nom = array_column(DB::all('SELECT clave, nombre FROM ambientes WHERE cuenta_id = ? ORDER BY orden, nombre', [$c]), 'nombre', 'clave');
+        $r = [];
+        foreach (DB::all("SELECT COALESCE(NULLIF(ambiente,''),'') a, COUNT(*) n FROM servidores WHERE cuenta_id = ? AND estado = 'activo' GROUP BY a ORDER BY n DESC", [$c]) as $x)
+            $r[] = ['label' => $x['a'] === '' ? 'Sin ambiente' : ($nom[$x['a']] ?? $x['a']), 'value' => (int) $x['n'], 'sin' => $x['a'] === ''];
+        return $r;
+    }
+
+    /** Software descubierto (último escaneo ok de cada servidor): servidores por categoría y los productos en más servidores.
+     *  Se dejan fuera agentes que están en casi todos (monitoreo, seguridad, gestión) y lo no clasificado. */
+    private static function descubrimiento(int $c): array
+    {
+        $ids = DB::all("SELECT MAX(id) id FROM dsc_escaneos WHERE cuenta_id = ? AND estado = 'ok' GROUP BY servidor_id", [$c]);
+        $r = ['escaneados' => count($ids), 'cat' => [], 'prod' => []];
+        if (!$ids) return $r;
+        $in = implode(',', array_map(fn($x) => (int) $x['id'], $ids));
+        $fuera = "('Sin clasificar','Monitoreo','Seguridad','Gestión','Runtime')";
+        $r['cat'] = DB::all("SELECT categoria label, COUNT(DISTINCT servidor_id) value FROM dsc_componentes WHERE escaneo_id IN ($in) AND categoria NOT IN $fuera
+                             GROUP BY categoria ORDER BY value DESC, categoria LIMIT 10");
+        $r['prod'] = DB::all("SELECT producto label, categoria, COUNT(DISTINCT servidor_id) value FROM dsc_componentes WHERE escaneo_id IN ($in) AND categoria NOT IN $fuera
+                              GROUP BY producto ORDER BY value DESC, producto LIMIT 10");
+        return $r;
+    }
+
+    /** Healthcheck: último escaneo general de cada servidor por su peor resultado */
+    private static function salud(int $c): array
+    {
+        $r = ['CRIT' => 0, 'WARN' => 0, 'OK' => 0, 'ERROR' => 0];
+        foreach (Salud::ultimos($c) as $e) { $k = $e['estado'] !== 'ok' ? 'ERROR' : (in_array($e['peor'], ['CRIT', 'WARN'], true) ? $e['peor'] : 'OK'); $r[$k]++; }
+        return $r;
+    }
+
+    /** Clusters (Pacemaker, RAC…) por estado */
+    private static function clusters(int $c): array
+    {
+        $r = [];
+        foreach (DB::all('SELECT estado, COUNT(*) n FROM clusters WHERE cuenta_id = ? GROUP BY estado', [$c]) as $x) $r[(string) $x['estado']] = (int) $x['n'];
+        return $r;
+    }
+
+    /** Preparación postcuántica de SSH: último escaneo de cada servidor por nivel */
+    private static function postcuantico(int $c): array
+    {
+        $r = ['hibrido' => 0, 'clasico' => 0, 'error' => 0, 'debiles' => 0];
+        foreach (Postcuantico::ultimos($c) as $e) {
+            $r[isset($r[$e['nivel']]) && $e['estado'] === 'ok' ? $e['nivel'] : 'error']++;
+            if ($e['estado'] === 'ok' && json_decode((string) $e['debiles'], true)) $r['debiles']++;
+        }
+        return $r;
+    }
+
+    /** VMware: VMs vigentes por datacenter (encendidas / apagadas) y capacidad asignada */
+    private static function vmware(int $c): array
+    {
+        $dc = []; $k = ['vms' => 0, 'on' => 0, 'vcpu' => 0, 'ram_gb' => 0, 'sin_tools' => 0, 'templates' => 0];
+        foreach (DB::all("SELECT COALESCE(NULLIF(datacenter,''),'Sin datacenter') dc, power, es_template, tools, cpu, ram_mb FROM vm_vmware WHERE cuenta_id = ? AND desaparecida_en IS NULL", [$c]) as $v) {
+            if ($v['es_template']) { $k['templates']++; continue; }
+            $on = $v['power'] === 'poweredOn';
+            $dc[$v['dc']] ??= ['on' => 0, 'off' => 0];
+            $dc[$v['dc']][$on ? 'on' : 'off']++;
+            $k['vms']++;
+            if ($on) { $k['on']++; $k['vcpu'] += (int) $v['cpu']; $k['ram_gb'] += (int) $v['ram_mb'] / 1024; if ($v['tools'] !== 'guestToolsRunning') $k['sin_tools']++; }
+        }
+        uasort($dc, fn($a, $b) => ($b['on'] + $b['off']) <=> ($a['on'] + $a['off']));
+        $dc = array_slice($dc, 0, 12, true);
+        $k['ram_gb'] = (int) round($k['ram_gb']);
+        return ['x' => array_keys($dc), 'series' => [['nombre' => 'Encendidas', 'vals' => array_column($dc, 'on')], ['nombre' => 'Apagadas', 'vals' => array_column($dc, 'off')]], 'kpi' => $k];
     }
 }

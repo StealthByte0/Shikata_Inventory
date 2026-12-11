@@ -36,7 +36,7 @@
   <div class="card-header d-flex"><span><i class="bi bi-terminal me-2"></i>Bitácora</span>
     <span class="ms-auto small"><a href="/sin-acceso">Sin acceso</a> · <a href="/servidores">Servidores</a></span></div>
   <pre id="log" class="m-0 p-3 small" style="max-height:45vh;overflow:auto;background:#0b1220;color:#cbd5e1"><?= e($log ?: 'Esperando…') ?></pre>
-  <div class="card-footer small" id="res"><?= e($c['resumen']) ?></div>
+  <div class="card-footer small" id="res"><?= e(error_humano($c['resumen'])) ?></div>
 </div>
 <p class="mt-2"><a href="/corridas">← Historial</a></p>
 <?php ob_start() ?>

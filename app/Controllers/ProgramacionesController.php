@@ -66,6 +66,7 @@ class ProgramacionesController extends Controller
         $par = match ($tipo) {
             'sal' => ['modo' => isset(Salud::MODOS[$m = (string) $this->input('sal_modo')]) ? $m : 'todo', 'sudo' => (int) (bool) $this->input('sal_sudo')],
             'csd' => ['estandar_id' => (int) $this->input('estandar_id') ?: null],
+            'dep' => ['muestras' => isset(\App\Services\Dependencias::MUESTRAS[$m = (int) $this->input('dep_muestras')]) ? $m : 6, 'sudo' => (int) (bool) $this->input('dep_sudo')],
             default => [],
         };
         $d = ['nombre' => $nombre, 'tipo' => $tipo, 'parametros' => json_encode($par), 'alcance' => json_encode(['modo' => $modo, 'valores' => $val]),

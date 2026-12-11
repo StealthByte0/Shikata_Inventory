@@ -9,7 +9,7 @@
     <?php foreach ($vcenters as $v): ?>
       <tr><td><b><?= e($v['nombre']) ?></b><?= $v['activo'] ? '' : ' <span class="badge text-bg-secondary">inactivo</span>' ?></td><td><code><?= e($v['host']) ?>:<?= (int) $v['puerto'] ?></code></td><td><?= e($v['usuario']) ?></td><td><?= $sec(!empty($v['secreto'])) ?></td>
         <td><?= e($v['bastion'] ?? 'directo') ?></td>
-        <td class="small" id="vc<?= $v['id'] ?>"><?= $v['ultimo_error'] ? '<span class="text-danger">' . e(mb_substr($v['ultimo_error'], 0, 120)) . '</span>' : e($v['version'] ?? 'sin probar') ?>
+        <td class="small" id="vc<?= $v['id'] ?>"><?= $v['ultimo_error'] ? '<span class="text-danger" title="Detalle técnico: ' . e($v['ultimo_error']) . '">' . e(mb_strimwidth(error_humano($v['ultimo_error']), 0, 160, '…')) . '</span>' : e($v['version'] ?? 'sin probar') ?>
           <?php $px = json_decode((string) ($v['permisos_extra'] ?? ''), true); if ($v['permisos_en'] ?? null): ?><div><?= $px
             ? '<span class="badge text-bg-warning" title="' . e(implode(', ', $px)) . '"><i class="bi bi-person-exclamation me-1"></i>' . count($px) . ' privilegios de escritura</span> <span class="text-body-secondary">usa una cuenta con rol «Read-only»</span>'
             : '<span class="badge text-bg-success"><i class="bi bi-shield-check me-1"></i>solo lectura</span>' ?></div><?php endif ?></td>
@@ -32,7 +32,7 @@
       <tr><td><b><?= e($g['nombre']) ?></b><?= $g['activo'] ? '' : ' <span class="badge text-bg-secondary">inactiva</span>' ?></td><td><code><?= e($g['alcance']) ?></code></td>
         <td class="small"><?= $g['auth'] === 'service_account' ? 'Service account ' . $sec(!empty($g['llave_sa'])) : 'Cuenta de Google <b>' . e($g['cuenta_google'] ?: '— sin capturar —') . '</b>' ?>
           <div><span data-gses="<?= (int) $g['id'] ?>"></span> <button type="button" class="gSesBtn btn btn-sm py-0 d-none" data-id="<?= (int) $g['id'] ?>" data-cuenta="<?= e($g['cuenta_google']) ?>"></button></div></td>
-        <td class="small"><?= $g['ultimo_estado'] === 'error' ? '<span class="text-danger">' . e(mb_substr((string) $g['ultimo_error'], 0, 140)) . '</span>' : ($g['ultimo_barrido'] ? '<b>' . (int) $g['vms'] . '</b> VMs · ' . fecha($g['ultimo_barrido'], true) . ' · <a href="/gcp">ver</a>' : 'sin barrer') ?></td>
+        <td class="small"><?= $g['ultimo_estado'] === 'error' ? '<span class="text-danger" title="Detalle técnico: ' . e((string) $g['ultimo_error']) . '">' . e(mb_strimwidth(error_humano($g['ultimo_error']), 0, 160, '…')) . '</span>' : ($g['ultimo_barrido'] ? '<b>' . (int) $g['vms'] . '</b> VMs · ' . fecha($g['ultimo_barrido'], true) . ' · <a href="/gcp">ver</a>' : 'sin barrer') ?></td>
         <td class="text-end text-nowrap">
           <form method="post" action="/corridas/lanzar" class="d-inline"><?= csrf_field() ?><input type="hidden" name="tipo" value="gcp"><input type="hidden" name="gcp_id" value="<?= (int) $g['id'] ?>"><button class="btn btn-sm btn-outline-success"><i class="bi bi-arrow-repeat"></i> Barrer ahora</button></form>
           <button type="button" class="gPrbBtn btn btn-sm btn-outline-info" data-id="<?= (int) $g['id'] ?>" data-nombre="<?= e($g['nombre']) ?>" title="Revisa gcloud, identidad, permisos y túnel IAP sin cambiar nada"><i class="bi bi-plug"></i> Probar</button>

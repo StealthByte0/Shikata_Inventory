@@ -15,8 +15,12 @@
         echo '##ARCH'; uname -m
         if command -v rpm >/dev/null 2>&1; then
           echo '##RPM'
-          rpm -qa --qf '%{NAME}\t%{EPOCHNUM}\t%{VERSION}\t%{RELEASE}\t%{ARCH}\t%{MODULARITYLABEL}\t%{SOURCERPM}\n' 2>/dev/null \
-            || rpm -qa --qf '%{NAME}\t%{EPOCH}\t%{VERSION}\t%{RELEASE}\t%{ARCH}\t\t%{SOURCERPM}\n'
+          # rpm viejo (4.11 de RHEL 7, 4.8 de RHEL 6) no conoce MODULARITYLABEL: con una etiqueta desconocida
+          # no imprime nada y aun así sale con 0, así que se pregunta antes qué etiquetas soporta.
+          T=$(rpm --querytags 2>/dev/null)
+          E=EPOCH; echo "$T" | grep -qx EPOCHNUM && E=EPOCHNUM
+          M=''; echo "$T" | grep -qx MODULARITYLABEL && M='%{MODULARITYLABEL}'
+          rpm -qa --qf "%{NAME}\t%{$E}\t%{VERSION}\t%{RELEASE}\t%{ARCH}\t$M\t%{SOURCERPM}\n"
         elif command -v dpkg-query >/dev/null 2>&1; then
           echo '##DPKG'; dpkg-query -W -f='${Package}\t${Version}\t${Architecture}\t${db:Status-Abbrev}\n'
         else

@@ -69,7 +69,7 @@ $qs = fn(array $x) => '/salud?' . http_build_query(array_filter($x + ['f' => $f,
 <?php if ($corridas): ?>
 <div class="atl-card mt-3"><div class="card-header"><i class="bi bi-clock-history me-2"></i>Healthchecks recientes</div>
   <table class="table table-sm mb-0 small align-middle"><tbody>
-  <?php foreach ($corridas as $c): ?><tr><td><a href="/salud/corrida?id=<?= (int) $c['id'] ?>">#<?= (int) $c['id'] ?></a></td><td><?= fecha($c['inicio'], true) ?></td><td><?= e($c['usuario']) ?></td><td><?= e($c['estado']) ?></td><td class="text-body-secondary"><?= e($c['resumen']) ?></td></tr><?php endforeach ?>
+  <?php foreach ($corridas as $c): ?><tr><td><a href="/salud/corrida?id=<?= (int) $c['id'] ?>">#<?= (int) $c['id'] ?></a></td><td><?= fecha($c['inicio'], true) ?></td><td><?= e($c['usuario']) ?></td><td><?= e($c['estado']) ?></td><td class="text-body-secondary"><?= e(error_humano($c['resumen'])) ?></td></tr><?php endforeach ?>
   </tbody></table></div>
 <?php endif ?>
 

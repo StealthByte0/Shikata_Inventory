@@ -1,0 +1,51 @@
+# Shikata · Dependencias de aplicaciones. SOLO LECTURA: no copia ni deja archivos en el servidor y no cambia nada.
+#  Toma varias «fotos» de las conexiones TCP establecidas (ss) y de los puertos en escucha, con una pausa entre cada una:
+#  solo direcciones, puertos y el nombre del proceso; nunca el contenido de lo que viaja.
+#  Con sudo (si la credencial lo tiene y se pidió) se ve el proceso de todas las conexiones; sin sudo, solo las del usuario que entra.
+- name: Dependencias de aplicaciones
+  hosts: all
+  gather_facts: false
+  become: false
+  vars:
+    shk_cmd: >-
+      LC_ALL=C; export LC_ALL; PATH=/usr/sbin:/sbin:/usr/bin:/bin:$PATH; export PATH;
+      if ! command -v ss >/dev/null 2>&1; then printf 'H\terror\tel servidor no tiene ss (iproute)\n##FIN\n'; exit 0; fi;
+      M={{ dep_muestras | default(6) | int }}; S={{ dep_pausa | default(30) | int }};
+      printf 'H\tuid\t%s\n' "$(id -u)";
+      echo '##LISTEN'; ss -tln 2>/dev/null | awk 'NR>1 && $1 !~ /^State/ {print $4}' | sort -u;
+      i=0; while [ "$i" -lt "$M" ]; do
+      echo "##M $i $(date +%s)";
+      ss -tnp state established 2>/dev/null | awk '$1 !~ /^Recv-Q/ {p=""; if (match($0, /users:\(\("[^"]+"/)) p=substr($0, RSTART+9, RLENGTH-10); print $3, $4, p}';
+      i=$((i+1)); [ "$i" -lt "$M" ] && sleep "$S";
+      done;
+      echo '##FIN'
+  tasks:
+    - name: Conexiones con sudo
+      raw: "{{ shk_cmd }}"
+      register: con_sudo
+      changed_when: false
+      become: "{{ (atalaya_become | default(false)) and (dep_sudo | default(false)) }}"
+      ignore_errors: true
+      when: (atalaya_become | default(false)) and (dep_sudo | default(false))
+
+    - name: Conexiones sin sudo
+      raw: "{{ shk_cmd }}"
+      register: sin_sudo
+      changed_when: false
+      when: con_sudo is skipped or con_sudo is failed or '##FIN' not in (con_sudo.stdout | default(''))
+
+    - name: ¿Se leyó completo?
+      assert:
+        that: "'##FIN' in salida"
+        fail_msg: "La lectura se cortó (rc {{ res.rc | default('?') }}): {{ ((res.stderr | default('')) + ' ' + (res.stdout | default(''))[-300:]) | trim | truncate(400) }}"
+        quiet: true
+      vars:
+        res: "{{ sin_sudo if (sin_sudo is not skipped) else con_sudo }}"
+        salida: "{{ res.stdout | default('') }}"
+
+    - name: Guardar en Shikata
+      copy:
+        content: "{{ (sin_sudo if (sin_sudo is not skipped) else con_sudo).stdout }}"
+        dest: "{{ report_dir }}/{{ inventory_hostname }}.txt"
+        mode: "0600"
+      delegate_to: localhost

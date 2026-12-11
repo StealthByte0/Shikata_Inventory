@@ -59,7 +59,7 @@ class Notificaciones
         // Corridas que fallaron
         foreach (DB::all("SELECT id, tipo, resumen, COALESCE(fin, inicio) fecha FROM corridas WHERE cuenta_id = ? AND estado = 'fallida' AND COALESCE(fin, inicio) > ? ORDER BY id DESC LIMIT 10", [$cuenta, $desde]) as $c)
             $items[] = ['fecha' => $c['fecha'], 'icono' => 'x-octagon', 'color' => 'danger', 'titulo' => 'Falló una corrida (#' . $c['id'] . ')',
-                'texto' => mb_substr((string) $c['resumen'], 0, 110), 'url' => Programador::urlCorrida($c['tipo'], (int) $c['id'])];
+                'texto' => mb_substr(error_humano($c['resumen']), 0, 110), 'url' => Programador::urlCorrida($c['tipo'], (int) $c['id'])];
 
         // Integridad (solo admin)
         if (Auth::puede('admin'))

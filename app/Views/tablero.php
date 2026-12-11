@@ -69,6 +69,46 @@ $sevTxt = ['Crítico', 'Alto', 'Medio', 'Por definir', 'Según su rol'];
 $charts['gAccTop'] = ['barrasH', ['titulo' => 'Cuentas que llegan a root en más servidores', 'serie' => 'Servidores', 'vacio' => 'Aún no hay revisiones de accesos.',
   'items' => array_map(fn($t) => ['label' => $t['usuario'], 'value' => (int) $t['n'], 'color' => ['var(--sg-crit)', 'var(--sg-serio)', 'var(--sg-warn)', 'var(--sg-neutro)', 'var(--sg-ok)'][(int) $t['peor']] ?? 'var(--sg-neutro)',
     'nota' => 'Peor hallazgo: ' . ($sevTxt[(int) $t['peor']] ?? ''), 'href' => '/accesos/cuentas'], $a['top'])]];
+/* Antigüedad: mismo código de color en parches y reinicios (reciente = bien, muy viejo = crítico) */
+$tramosEdad = fn($x, $txtSin) => [['label' => '≤ 30 días', 'value' => $x['d30'], 'color' => 'var(--sg-ok)'], ['label' => '31–90 días', 'value' => $x['d90'], 'color' => 'var(--sg-warn)'],
+  ['label' => '91–180 días', 'value' => $x['d180'], 'color' => 'var(--sg-serio)'], ['label' => 'Más de 180 días', 'value' => $x['viejo'], 'color' => 'var(--sg-crit)'], ['label' => $txtSin, 'value' => $x['sin'], 'color' => 'var(--sg-neutro)']];
+$pa = $g['parches']; $pa90 = $pa['total'] ? round(($pa['d30'] + $pa['d90']) / $pa['total'] * 100) : 0;
+$charts['gPar'] = ['dona', ['titulo' => 'Días desde el último parche', 'centro' => ['valor' => $pa90 . ' %', 'texto' => 'en 90 días'], 'items' => $tramosEdad($pa, 'Sin dato'),
+  'vacio' => 'Se llena con la recolección del SO (fecha del último paquete instalado).']];
+$re = $g['reinicios'];
+$charts['gReb'] = ['tramos', ['titulo' => 'Días desde el último reinicio', 'segs' => $tramosEdad($re, 'Sin dato'), 'vacio' => 'Se llena con la recolección del SO.']];
+/* Ambientes: colores categóricos en orden fijo; más de 5 → «Otros» */
+$am = array_values(array_filter($g['ambientes'], fn($x) => !$x['sin'])); $amSin = array_sum(array_column(array_filter($g['ambientes'], fn($x) => $x['sin']), 'value'));
+if (count($am) > 5) { $otros = array_sum(array_column(array_slice($am, 4), 'value')); $am = array_slice($am, 0, 4); $am[] = ['label' => 'Otros', 'value' => $otros]; }
+$amIt = array_map(fn($x, $i) => ['label' => $x['label'], 'value' => $x['value'], 'color' => 'var(--sg-' . ($i + 1) . ')'], $am, array_keys($am));
+if ($amSin) $amIt[] = ['label' => 'Sin ambiente', 'value' => $amSin, 'color' => 'var(--sg-neutro)'];
+$charts['gAmb'] = ['dona', ['titulo' => 'Servidores por ambiente', 'items' => $amIt, 'centro' => ['texto' => 'servidores'], 'vacio' => 'Asigna ambientes en Servidores o con reglas en Ambientes.']];
+/* Software descubierto */
+$ds = $g['dsc'];
+$charts['gDsc'] = ['barrasH', ['titulo' => 'Servidores por tipo de software', 'serie' => 'Servidores', 'vacio' => 'Escanea servidores en Software descubierto: aquí sale cuántos tienen bases de datos, SAP, servidores web…',
+  'items' => array_map(fn($x) => ['label' => $x['label'], 'value' => (int) $x['value'], 'color' => 'var(--sg-1)', 'href' => '/descubrimiento/componentes'], $ds['cat'])]];
+$charts['gDscTop'] = ['barrasH', ['titulo' => 'Productos en más servidores', 'serie' => 'Servidores', 'vacio' => 'Aún no hay software descubierto.',
+  'items' => array_map(fn($x) => ['label' => $x['label'], 'value' => (int) $x['value'], 'color' => 'var(--sg-1)', 'nota' => $x['categoria'], 'href' => '/descubrimiento/componentes'], $ds['prod'])]];
+/* Healthcheck, clusters y postcuántico: estados con su color reservado */
+$sa = $g['salud'];
+$charts['gSal'] = ['dona', ['titulo' => 'Healthcheck: peor resultado por servidor', 'centro' => ['valor' => number_format(array_sum($sa)), 'texto' => 'revisados'], 'items' => [
+  ['label' => 'Crítico', 'value' => $sa['CRIT'], 'color' => 'var(--sg-crit)', 'href' => '/salud'], ['label' => 'Advertencia', 'value' => $sa['WARN'], 'color' => 'var(--sg-warn)', 'href' => '/salud'],
+  ['label' => 'Sano', 'value' => $sa['OK'], 'color' => 'var(--sg-ok)', 'href' => '/salud'], ['label' => 'No se pudo revisar', 'value' => $sa['ERROR'], 'color' => 'var(--sg-neutro)', 'href' => '/salud']],
+  'vacio' => 'Corre un healthcheck en Healthcheck: aquí sale cuántos servidores están sanos, con advertencias o críticos.']];
+$cl = $g['clusters'];
+$charts['gClu'] = ['dona', ['titulo' => 'Clusters por estado', 'centro' => ['texto' => 'clusters'], 'items' => [
+  ['label' => 'Sano', 'value' => $cl['ok'] ?? 0, 'color' => 'var(--sg-ok)', 'href' => '/salud/clusters'], ['label' => 'Con alertas', 'value' => ($cl['alerta'] ?? 0) + ($cl['incompleto'] ?? 0), 'color' => 'var(--sg-warn)', 'href' => '/salud/clusters'],
+  ['label' => 'Detenido', 'value' => $cl['desarmado'] ?? 0, 'color' => 'var(--sg-crit)', 'href' => '/salud/clusters'], ['label' => 'Aislado (clon)', 'value' => $cl['aislado'] ?? 0, 'color' => 'var(--sg-neutro)', 'href' => '/salud/clusters']],
+  'vacio' => 'Los clusters aparecen solos con la recolección del SO (Pacemaker, Oracle RAC…).']];
+$pq = $g['pqc'];
+$charts['gPqc'] = ['dona', ['titulo' => 'SSH postcuántico', 'centro' => ['valor' => number_format($pq['hibrido'] + $pq['clasico'] + $pq['error']), 'texto' => 'revisados'], 'items' => [
+  ['label' => 'Híbrido postcuántico', 'value' => $pq['hibrido'], 'color' => 'var(--sg-ok)', 'href' => '/postcuantico'], ['label' => 'Solo clásico', 'value' => $pq['clasico'], 'color' => 'var(--sg-warn)', 'href' => '/postcuantico'],
+  ['label' => 'Sin respuesta', 'value' => $pq['error'], 'color' => 'var(--sg-neutro)', 'href' => '/postcuantico']],
+  'vacio' => 'Revisa servidores en Preparación postcuántica: aquí sale cuántos SSH ya negocian algoritmos híbridos.']];
+/* VMware */
+$vm = $g['vmware'];
+$charts['gVm'] = ['columnas', ['titulo' => 'VMs por datacenter', 'x' => $vm['x'], 'series' => [['nombre' => 'Encendidas', 'vals' => $vm['series'][0]['vals'], 'color' => 'var(--sg-1)'],
+  ['nombre' => 'Apagadas', 'vals' => $vm['series'][1]['vals'], 'color' => 'var(--sg-neutro)']], 'vacio' => 'Se llena con el barrido de VMware.']];
 ?>
 <div class="d-flex align-items-center mt-1 mb-2"><h6 class="mb-0 text-uppercase small fw-bold text-body-secondary"><i class="bi bi-graph-up-arrow me-1"></i>Panorama de <?= e($cta['nombre']) ?></h6>
   <small class="ms-auto text-body-secondary">Se actualiza solo con cada barrido, recolección y medición · pasa el mouse sobre las gráficas</small></div>
@@ -112,6 +152,34 @@ $charts['gAccTop'] = ['barrasH', ['titulo' => 'Cuentas que llegan a root en más
   <div class="col-lg-5"><div class="atl-card h-100"><?= $card('gAcc', 'person-lock', 'Cuentas y sudo', ($a['vencidas'] || $a['por_vencer'] ? $a['vencidas'] . ' vencidas · ' . $a['por_vencer'] . ' por vencer' : 'último escaneo de cada servidor')) ?><div class="p-3" id="gAcc"></div></div></div>
   <div class="col-lg-7"><div class="atl-card h-100"><?= $card('gAccTop', 'person-exclamation', 'Cuentas con root en la flota', 'sin contar root · color = peor hallazgo contra su rol') ?><div class="p-3" id="gAccTop"></div></div></div>
 </div>
+<div class="d-flex align-items-center mt-4 mb-2"><h6 class="mb-0 text-uppercase small fw-bold text-body-secondary"><i class="bi bi-hdd-stack me-1"></i>Operación de la flota</h6>
+  <small class="ms-auto text-body-secondary">Lo que juntan Servidores, Software descubierto, Healthcheck, Postcuántico y VMware</small></div>
+<div class="row g-3 mb-3">
+  <div class="col-lg-4"><div class="atl-card h-100"><?= $card('gPar', 'bandaid', 'Parches', 'días desde el último paquete instalado') ?><div class="p-3" id="gPar"></div></div></div>
+  <div class="col-lg-4"><div class="atl-card h-100"><?= $card('gReb', 'arrow-repeat', 'Reinicios', 'días desde el último arranque') ?><div class="p-3"><div id="gReb"></div>
+    <div class="row g-3 mt-1"><div class="col-6"><div class="sg-kpi"><i class="bi bi-hourglass-split ico"></i><div><div class="v"><?= number_format($re['viejo']) ?></div><div class="t">más de 180 días sin reiniciar</div></div></div></div>
+      <div class="col-6"><div class="sg-kpi"><i class="bi bi-bug ico"></i><div><div class="v"><?= number_format($v['reinicio']) ?></div><div class="t">con kernel nuevo sin reiniciar (CVE)</div></div></div></div></div>
+    <p class="small text-body-secondary mb-0 mt-3"><i class="bi bi-info-circle me-1"></i>Un servidor sin reiniciar en meses suele tener un kernel parchado que aún no corre.</p></div></div></div>
+  <div class="col-lg-4"><div class="atl-card h-100"><?= $card('gAmb', 'layers', 'Ambientes', $amSin && !$am ? 'ningún servidor tiene ambiente asignado' : '') ?><div class="p-3" id="gAmb"></div></div></div>
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-lg-6"><div class="atl-card h-100"><?= $card('gDsc', 'boxes', 'Software descubierto', $ds['escaneados'] ? number_format($ds['escaneados']) . ' servidores escaneados · sin contar agentes' : 'último escaneo de cada servidor') ?><div class="p-3" id="gDsc"></div></div></div>
+  <div class="col-lg-6"><div class="atl-card h-100"><?= $card('gDscTop', 'box-seam', 'Productos más comunes', 'bases de datos, SAP, middleware…') ?><div class="p-3" id="gDscTop"></div></div></div>
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-lg-4"><div class="atl-card h-100"><?= $card('gSal', 'heart-pulse', 'Healthcheck', 'último de cada servidor') ?><div class="p-3" id="gSal"></div></div></div>
+  <div class="col-lg-4"><div class="atl-card h-100"><?= $card('gClu', 'diagram-3', 'Clusters') ?><div class="p-3" id="gClu"></div></div></div>
+  <div class="col-lg-4"><div class="atl-card h-100"><?= $card('gPqc', 'shield-lock', 'Preparación postcuántica', $pq['debiles'] ? $pq['debiles'] . ' con algoritmos débiles' : 'SSH de cada servidor') ?><div class="p-3" id="gPqc"></div></div></div>
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-lg-7"><div class="atl-card h-100"><?= $card('gVm', 'hdd-network', 'VMware', 'VMs vigentes por datacenter, sin plantillas') ?><div class="p-3" id="gVm"></div></div></div>
+  <div class="col-lg-5"><div class="atl-card h-100"><div class="card-header"><i class="bi bi-cpu me-2"></i>Capacidad asignada <small class="text-body-secondary fw-normal ms-1">VMs encendidas</small></div>
+    <div class="p-3"><div class="row g-3">
+      <?php foreach ([['power', $vm['kpi']['on'], 'VMs encendidas'], ['cpu', $vm['kpi']['vcpu'], 'vCPU asignadas'], ['memory', $vm['kpi']['ram_gb'], 'GB de RAM asignados'], ['exclamation-triangle', $vm['kpi']['sin_tools'], 'Encendidas sin VMware Tools']] as [$i, $n, $t]): ?>
+        <div class="col-6"><div class="sg-kpi"><i class="bi bi-<?= $i ?> ico"></i><div><div class="v"><?= number_format($n) ?></div><div class="t"><?= $t ?></div></div></div></div>
+      <?php endforeach ?></div>
+      <p class="small text-body-secondary mb-0 mt-3"><i class="bi bi-info-circle me-1"></i>Sin VMware Tools, vCenter no ve la IP ni el hostname de la VM y no se puede apagar limpio. <a href="/vmware">Ir a VMware →</a></p></div></div></div>
+</div>
 <?php ob_start() ?>
 <script>
 (() => { const C = <?= json_encode($charts, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
@@ -143,7 +211,7 @@ $charts['gAccTop'] = ['barrasH', ['titulo' => 'Cuentas que llegan a root en más
         <thead><tr><th>Nombre</th><th>Versión</th><th>Último barrido</th><th>Estado</th></tr></thead><tbody>
         <?php foreach ($vcenters as $v): ?>
           <tr><td><?= e($v['nombre']) ?><div class="small text-body-secondary"><?= e($v['host']) ?></div></td><td class="small"><?= e($v['version'] ?? '—') ?></td><td><?= fecha($v['ultimo_barrido'], true) ?></td>
-          <td><?= $v['ultimo_estado'] === 'ok' ? '<span class="badge text-bg-success">OK</span>' : ($v['ultimo_estado'] ? '<span class="badge text-bg-danger" title="' . e($v['ultimo_error']) . '">Error</span>' : '<span class="badge text-bg-secondary">Sin barrer</span>') ?></td></tr>
+          <td><?= $v['ultimo_estado'] === 'ok' ? '<span class="badge text-bg-success">OK</span>' : ($v['ultimo_estado'] ? '<span class="badge text-bg-danger" title="' . e(error_humano($v['ultimo_error'])) . '">Error</span>' : '<span class="badge text-bg-secondary">Sin barrer</span>') ?></td></tr>
         <?php endforeach ?>
         <?php if (!$vcenters): ?><tr><td colspan="4" class="text-body-secondary">Sin vCenters.</td></tr><?php endif ?>
       </tbody></table></div>

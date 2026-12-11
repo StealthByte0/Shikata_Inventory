@@ -5,6 +5,58 @@ function e(mixed $v): string
     return htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'UTF-8');
 }
 
+/**
+ * Traduce los errores técnicos de red/SSL/HTTP (Python urllib, ssl, socket, ssh) a un mensaje que se entiende.
+ * Sirve para texto suelto o para un resumen con varios («Sitio A: ERROR <urlopen error …> · Sitio B: …»): cambia
+ * solo los pedazos técnicos y deja lo demás. El detalle original queda en el log de la corrida.
+ * Lo que ya es un mensaje en español no coincide con nada y se regresa igual.
+ */
+function error_humano(?string $t): string
+{
+    $t = (string) $t;
+    if ($t === '') return '';
+    static $reglas = [
+        ['/UNEXPECTED_EOF_WHILE_READING|EOF occurred in violation of protocol/i', 'El servidor cortó la conexión segura (SSL) a media negociación. Suele ser un firewall, proxy o balanceador en medio, o el servicio estaba reiniciando. Se reintenta en el siguiente barrido; si sigue, revisa la ruta o el bastión.'],
+        ['/CERTIFICATE_VERIFY_FAILED|self[- ]signed certificate|unable to get local issuer/i', 'No se confía en el certificado SSL del servidor (autofirmado o la red inspecciona el tráfico). Carga el certificado raíz en la conexión.'],
+        ['/WRONG_VERSION_NUMBER|HANDSHAKE_FAILURE|TLSV1_ALERT|UNSUPPORTED_PROTOCOL|NO_PROTOCOLS_AVAILABLE/i', 'No se pudo acordar la conexión segura (versión de TLS o cifrado). Revisa que el puerto sea el de HTTPS.'],
+        ['/\[SSL[^\]]*\]/i', 'Falló la conexión segura (SSL) con el servidor. Reintenta; si sigue, revisa la ruta o el bastión.'],
+        ['/Errno -[235]\]|Name or service not known|Temporary failure in name resolution|nodename nor servname|getaddrinfo failed|Could not resolve hostname/i', 'No se encontró el nombre del servidor (DNS). Revisa el nombre o usa la IP.'],
+        ['/Errno 111\]|Connection refused/i', 'El servidor rechazó la conexión: el servicio no está escuchando en ese puerto o un firewall lo bloquea.'],
+        ['/Errno 104\]|Connection reset by peer|ConnectionResetError/i', 'El otro lado cortó la conexión de golpe. Suele ser un firewall o el servicio reiniciando. Se reintenta en el siguiente barrido.'],
+        ['/Errno 113\]|No route to host|Errno 101\]|Network is unreachable/i', 'No hay ruta de red hacia el servidor. ¿Falta el bastión o una regla de firewall?'],
+        ['/Errno 110\]|timed out|TimeoutError|Read timed out|Connection timed out/i', 'Se agotó el tiempo de espera: el servidor no contestó a tiempo (red lenta, firewall o servicio saturado).'],
+        ['/Errno 32\]|Broken pipe|Remote end closed connection|RemoteDisconnected|Connection aborted/i', 'Se cayó la conexión con el servidor antes de terminar. Se reintenta en el siguiente barrido.'],
+        ['/HTTP Error 40[13]\b/i', 'El servidor rechazó el usuario o la contraseña (o la cuenta no tiene permiso).'],
+        ['/HTTP Error 50[234]\b/i', 'El servicio del otro lado no está disponible por ahora (HTTP 502/503/504). Reintenta más tarde.'],
+        ['/Permission denied \((publickey|password)/i', 'El servidor rechazó la credencial (usuario, contraseña o llave).'],
+    ];
+    $traduce = function (string $raw) use ($reglas): string {
+        foreach ($reglas as [$re, $msg]) if (preg_match($re, $raw)) return $msg;
+        return 'Falló la conexión con el servidor. El detalle técnico está en el log de la corrida.';
+    };
+    // 1) Envolturas de Python: <urlopen error …>
+    $t = preg_replace_callback('/<urlopen error .*?>(?=\s*(?:·|$))/s', fn($m) => $traduce($m[0]), $t);
+    // 2) Pedazos sueltos con [Errno N] o [SSL: …] hasta el siguiente « · »
+    $t = preg_replace_callback('/(?:\[Errno -?\d+\]|\[SSL[^\]]*\]|HTTP Error \d{3}:)[^·]*/', fn($m) => $traduce($m[0]) . (str_ends_with($m[0], ' ') ? ' ' : ''), $t);
+    // 3) Mensajes técnicos completos sin marca (str() de socket.timeout, etc.)
+    if (preg_match('/^(timed out|The read operation timed out|Connection reset by peer|Remote end closed connection without response)$/i', trim($t))) $t = $traduce($t);
+    return $t;
+}
+
+/** Log de corrida para mostrar: cada línea ✖ con error técnico sale con el mensaje claro y el original debajo (logs viejos incluidos). */
+function log_humano(string $log): string
+{
+    if (!str_contains($log, '✖')) return $log;
+    $ls = explode("\n", $log); $out = [];
+    foreach ($ls as $i => $l) {
+        if (str_contains($l, '✖') && !str_contains($ls[$i + 1] ?? '', 'detalle técnico') && ($h = error_humano($l)) !== $l) {
+            $out[] = $h;
+            $out[] = (preg_match('/^\[[\d:]+\] /', $l, $m) ? $m[0] : '') . '   ↳ detalle técnico: ' . trim(preg_replace('/^\[[\d:]+\]\s*✖\s*/u', '', $l));
+        } else $out[] = $l;
+    }
+    return implode("\n", $out);
+}
+
 /** url('servidores/ver', ['id'=>3]) -> /servidores/ver?id=3 */
 function url(string $ruta = '', array $q = []): string
 {
@@ -204,4 +256,15 @@ function cambio_badge(string $tipo, ?string $antes = null, ?string $despues = nu
     [$nom, $ico, $col] = App\Services\Barrido::TIPOS[$tipo] ?? [$tipo, 'dot', 'secondary'];
     $tip = trim(($antes !== null && $antes !== '' ? $antes : '') . ($despues !== null && $despues !== '' ? ' → ' . $despues : ''), ' →');
     return '<span class="badge text-bg-' . $col . ' atl-cambio" title="' . e($nom . ($tip ? ": $tip" : '')) . '"><i class="bi bi-' . $ico . '"></i>' . ($texto ? ' ' . e($nom) : '') . '</span>';
+}
+
+/**
+ * Firma del pie («by …»). Por omisión la del proyecto; cada instalación la puede cambiar en config/config.php:
+ * 'autor' => 'Nombre', 'autor_url' => 'https://…' (vacío = sin enlace).
+ */
+function autor_html(): string
+{
+    $n = (string) App\Core\Config::get('autor', 'bl4ckd34thz');
+    $u = (string) App\Core\Config::get('autor_url', $n === 'bl4ckd34thz' ? 'https://x.com/bl4ckd34thz' : '');
+    return $u !== '' ? '<a href="' . e($u) . '" target="_blank" rel="noopener noreferrer">' . e($n) . '</a>' : e($n);
 }

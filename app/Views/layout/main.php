@@ -7,6 +7,7 @@ $rolInfo = Auth::ROLES[$yo['rol'] ?? 'consulta'];
 $menu = [
     'Inventario' => [
         ['/', 'Tablero', 'speedometer2', 'consulta'],
+        ['/mapa', 'Mapa de relaciones', 'share', 'consulta'],
         ['/servidores', 'Servidores', 'server', 'consulta'],
         ['/grupos', 'Grupos de aplicación', 'grid-1x2', 'consulta'],
         ['/vmware', 'VMs en VMware', 'boxes', 'consulta'],
@@ -18,6 +19,7 @@ $menu = [
         ['/conexiones', 'Conexiones', 'plug', 'operador'],
         ['/equipos', 'Equipos por IP', 'pc-display', 'consulta'],
         ['/descubrimiento', 'Software descubierto', 'radar', 'consulta'],
+        ['/dependencias', 'Dependencias de aplicaciones', 'diagram-2', 'consulta'],
         ['/corridas', 'Barridos y recolección', 'arrow-repeat', 'consulta'],
     ],
     'Salud' => [
@@ -239,7 +241,7 @@ $v = fn($f) => '?v=' . @filemtime(BASE_PATH . '/public' . $f);
   <footer class="app-footer atl-footer">
     <div class="float-end d-none d-sm-inline"><?= e($cta['nombre'] ?? '') ?></div>
     <strong>Shikata</strong> · inventario descubierto desde VMware y el sistema operativo
-    <span class="atl-autor">· by <a href="https://x.com/bl4ckd34thz" target="_blank" rel="noopener noreferrer">bl4ckd34thz</a></span>
+    <span class="atl-autor">· by <?= autor_html() ?></span>
   </footer>
 </div>
 <script src="/vendor/jquery/jquery.min.js<?= $v('/vendor/jquery/jquery.min.js') ?>"></script>

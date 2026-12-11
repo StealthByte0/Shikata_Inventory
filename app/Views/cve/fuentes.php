@@ -41,7 +41,7 @@ $esAdmin = puede('admin');
       <select class="form-select form-select-sm" name="ver" id="fVer"><?php foreach (array_keys(Cve::FUENTES['rhel']['versiones']) as $v): ?><option value="<?= e($v) ?>">RHEL <?= e($v) ?></option><?php endforeach ?></select></div>
     <div class="col-md-6"><label class="form-label small" for="fArch">Archivo <code>rhel-N.oval.xml.bz2</code></label><input type="file" class="form-control form-control-sm" name="oval" id="fArch" accept=".bz2,.xml" required></div>
     <div class="col-md-2"><button class="btn btn-sm btn-primary w-100"><i class="bi bi-upload me-1"></i>Cargar</button></div>
-    <div class="col-12 small text-body-secondary">Bájalo en una máquina con internet de <code>https://security.access.redhat.com/data/oval/v2/RHEL9/rhel-9.oval.xml.bz2</code> (cambia el 9 por la versión).</div>
+    <div class="col-12 small text-body-secondary">Bájalo en una máquina con internet de <code>https://security.access.redhat.com/data/oval/v2/RHEL9/rhel-9.oval.xml.bz2</code> (cambia el 9 por la versión). Para <b>RHEL 7</b> usa <code>RHEL7/rhel-7-els.oval.xml.bz2</code>: el <code>rhel-7.oval</code> normal dejó de actualizarse en julio de 2024.</div>
   </form>
 </div>
 <?php endif ?>

@@ -602,3 +602,25 @@ CREATE TABLE IF NOT EXISTS sso_config (
     crear_usuarios INTEGER NOT NULL DEFAULT 1, cuentas TEXT, dominios TEXT, url_base TEXT, proxy TEXT, ca_pem TEXT,
     actualizado_por TEXT, actualizado_en TEXT
 );
+
+-- Dependencias de aplicaciones: conexiones TCP establecidas vistas en cada servidor (ss, solo lectura), acumuladas entre corridas.
+--   dir = in  → alguien se conecta a un puerto en escucha de este servidor (puerto_local = el servicio, puerto_remoto = 0)
+--   dir = out → este servidor se conecta a ip_remota:puerto_remoto (puerto_local = 0)
+CREATE TABLE IF NOT EXISTS dep_escaneos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cuenta_id INTEGER NOT NULL REFERENCES cuentas(id) ON DELETE CASCADE,
+    servidor_id INTEGER NOT NULL REFERENCES servidores(id) ON DELETE CASCADE,
+    corrida_id INTEGER, host TEXT, fecha TEXT DEFAULT (datetime('now','localtime')),
+    estado TEXT NOT NULL DEFAULT 'ok', error TEXT,
+    muestras INTEGER DEFAULT 0, flujos INTEGER DEFAULT 0, nuevos INTEGER DEFAULT 0, con_proceso INTEGER DEFAULT 0, escucha TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_dep_esc_srv ON dep_escaneos (cuenta_id, servidor_id, id);
+CREATE TABLE IF NOT EXISTS dep_flujos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cuenta_id INTEGER NOT NULL REFERENCES cuentas(id) ON DELETE CASCADE,
+    servidor_id INTEGER NOT NULL REFERENCES servidores(id) ON DELETE CASCADE,
+    dir TEXT NOT NULL, puerto_local INTEGER NOT NULL DEFAULT 0, ip_remota TEXT NOT NULL, puerto_remoto INTEGER NOT NULL DEFAULT 0,
+    proceso TEXT, vistas INTEGER DEFAULT 0, primera TEXT, ultima TEXT,
+    UNIQUE (cuenta_id, servidor_id, dir, puerto_local, ip_remota, puerto_remoto)
+);
+CREATE INDEX IF NOT EXISTS ix_dep_flujos_ip ON dep_flujos (cuenta_id, ip_remota);

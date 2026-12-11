@@ -174,7 +174,7 @@ class CumplimientoController extends Controller
         if (!$c) $this->json(['ok' => false], 404);
         $p = Progreso::leer($c);
         $med = DB::all('SELECT id, servidor_id, host, estado, pct, pass, fail, evaluables, error FROM csd_mediciones WHERE corrida_id = ?', [$c['id']]);
-        $this->json(['ok' => true, 'estado' => $c['estado'], 'resumen' => $c['resumen'], 'p' => $p, 'mediciones' => $med,
+        $this->json(['ok' => true, 'estado' => $c['estado'], 'resumen' => error_humano($c['resumen']), 'p' => $p, 'mediciones' => $med,
             'log' => (string) @file_get_contents(BASE_PATH . "/storage/corridas/{$c['id']}.log")]);
     }
 

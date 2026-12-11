@@ -313,7 +313,7 @@ class InventarioController extends Controller
         Trabajos::limpiarHuerfanas();
         $out = [];
         foreach (DB::all("SELECT * FROM corridas WHERE cuenta_id = ? AND (estado IN ('en_cola','corriendo') OR fin >= datetime('now','localtime','-15 seconds')) ORDER BY id", [$id]) as $c)
-            $out[] = ['id' => (int) $c['id'], 'tipo' => $c['tipo'], 'estado' => $c['estado'], 'resumen' => $c['resumen'], 'prog' => \App\Services\Progreso::leer($c)];
+            $out[] = ['id' => (int) $c['id'], 'tipo' => $c['tipo'], 'estado' => $c['estado'], 'resumen' => error_humano($c['resumen']), 'prog' => \App\Services\Progreso::leer($c)];
         $this->json($out);
     }
 
@@ -384,9 +384,9 @@ class InventarioController extends Controller
         $c = DB::one('SELECT c.*, u.usuario FROM corridas c LEFT JOIN app_usuarios u ON u.id = c.usuario_id WHERE c.id = ? AND c.cuenta_id = ?', [$this->id(), $id]);
         if (!$c) $this->redirect('/corridas');
         $f = BASE_PATH . "/storage/corridas/{$c['id']}.log";
-        $log = is_file($f) ? file_get_contents($f) : '';
+        $log = is_file($f) ? log_humano((string) file_get_contents($f)) : '';
         $prog = \App\Services\Progreso::leer($c);
-        if ($this->input('json')) $this->json(['estado' => $c['estado'], 'resumen' => $c['resumen'], 'log' => $log, 'prog' => $prog]);
+        if ($this->input('json')) $this->json(['estado' => $c['estado'], 'resumen' => error_humano($c['resumen']), 'log' => $log, 'prog' => $prog]);
         $cambios = DB::all('SELECT k.*, s.id srv_id FROM cambios_vmware k LEFT JOIN servidores s ON s.vm_id = k.vm_id WHERE k.corrida_id = ? ORDER BY k.tipo, k.vm_nombre LIMIT 2000', [$c['id']]);
         $this->render('corridas/ver', ['titulo' => "Corrida #{$c['id']}", 'c' => $c, 'log' => $log, 'prog' => $prog, 'cambios' => $cambios]);
     }

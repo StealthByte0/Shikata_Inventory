@@ -57,7 +57,7 @@ $color = fn($p) => $p === null ? 'secondary' : ($p >= 90 ? 'success' : ($p >= 80
   <table class="table table-sm mb-0 small align-middle"><tbody>
   <?php foreach ($corridas as $c): $pc = json_decode((string) $c['parametros'], true) ?: []; ?>
     <tr><td><a href="/cis/corrida?id=<?= (int) $c['id'] ?>">#<?= (int) $c['id'] ?></a></td><td><?= ($pc['modo'] ?? '') === 'aplicar' ? '<span class="badge text-bg-danger">aplicar</span>' : '<span class="badge text-bg-info">simular</span>' ?></td>
-      <td><?= fecha($c['inicio'], true) ?></td><td><?= e($c['usuario']) ?></td><td><?= e($c['estado']) ?></td><td class="text-body-secondary"><?= e($c['resumen']) ?></td></tr>
+      <td><?= fecha($c['inicio'], true) ?></td><td><?= e($c['usuario']) ?></td><td><?= e($c['estado']) ?></td><td class="text-body-secondary"><?= e(error_humano($c['resumen'])) ?></td></tr>
   <?php endforeach ?>
   </tbody></table>
 </div>

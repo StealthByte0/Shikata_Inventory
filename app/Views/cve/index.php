@@ -78,7 +78,7 @@ $num = fn($n, $cls) => $n ? '<span class="badge text-bg-' . $cls . '">' . (int) 
   <div class="card-header"><i class="bi bi-clock-history me-2"></i>Escaneos recientes</div>
   <table class="table table-sm mb-0 small align-middle"><tbody>
   <?php foreach ($corridas as $c): ?>
-    <tr><td><a href="/cve/corrida?id=<?= (int) $c['id'] ?>">#<?= (int) $c['id'] ?></a></td><td><?= fecha($c['inicio'], true) ?></td><td><?= e($c['usuario']) ?></td><td><?= e($c['estado']) ?></td><td class="text-body-secondary"><?= e($c['resumen']) ?></td></tr>
+    <tr><td><a href="/cve/corrida?id=<?= (int) $c['id'] ?>">#<?= (int) $c['id'] ?></a></td><td><?= fecha($c['inicio'], true) ?></td><td><?= e($c['usuario']) ?></td><td><?= e($c['estado']) ?></td><td class="text-body-secondary"><?= e(error_humano($c['resumen'])) ?></td></tr>
   <?php endforeach ?>
   </tbody></table>
 </div>

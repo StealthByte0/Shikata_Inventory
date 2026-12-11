@@ -1,6 +1,6 @@
 <?php
 use App\Core\Auth;
-use App\Services\{Programador, Salud};
+use App\Services\{Dependencias, Programador, Salud};
 $puede = Auth::puede('operador');
 $estC = ['terminada' => 'success', 'fallida' => 'danger', 'cancelada' => 'warning', 'corriendo' => 'primary', 'en_cola' => 'secondary'];
 $tipos = Programador::TIPOS;
@@ -66,7 +66,7 @@ $tipos = Programador::TIPOS;
     <tbody><?php foreach ($corridas as $c): ?>
       <tr style="cursor:pointer" onclick="location='<?= e(Programador::urlCorrida($c['tipo'], (int) $c['id'])) ?>'"><td><?= (int) $c['id'] ?></td><td><?= e($c['prog']) ?></td>
         <td><span class="badge text-bg-<?= $estC[$c['estado']] ?? 'secondary' ?>"><?= e($c['estado']) ?></span></td>
-        <td class="small"><?= e(mb_substr((string) $c['resumen'], 0, 160)) ?></td><td class="small text-nowrap"><?= fecha($c['inicio'], true) ?></td><td class="small text-nowrap"><?= fecha($c['fin'], true) ?></td></tr>
+        <td class="small"><?= e(mb_substr(error_humano($c['resumen']), 0, 160)) ?></td><td class="small text-nowrap"><?= fecha($c['inicio'], true) ?></td><td class="small text-nowrap"><?= fecha($c['fin'], true) ?></td></tr>
     <?php endforeach ?></tbody></table></div>
 </div>
 <?php endif ?>
@@ -87,6 +87,11 @@ $tipos = Programador::TIPOS;
         <div class="col-md-6"><label class="form-label small mb-1" for="pSalModo">Qué revisar</label>
           <select class="form-select form-select-sm" name="sal_modo" id="pSalModo"><?php foreach (Salud::MODOS as $k => $t): ?><option value="<?= $k ?>"><?= e($t) ?></option><?php endforeach ?></select></div>
         <div class="col-md-6 d-flex align-items-end"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="sal_sudo" value="1" id="pSalSudo" checked><label class="form-check-label small" for="pSalSudo">Usar sudo donde la credencial lo permita</label></div></div>
+      </div></div>
+      <div class="col-12 d-none" id="pOptDep"><div class="row g-2">
+        <div class="col-md-6"><label class="form-label small mb-1" for="pDepMue">Fotos por servidor (una cada 30 s)</label>
+          <select class="form-select form-select-sm" name="dep_muestras" id="pDepMue"><?php foreach (Dependencias::MUESTRAS as $k => $t): ?><option value="<?= $k ?>"><?= e($t) ?></option><?php endforeach ?></select></div>
+        <div class="col-md-6 d-flex align-items-end"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="dep_sudo" value="1" id="pDepSudo" checked><label class="form-check-label small" for="pDepSudo">Usar sudo donde la credencial lo permita (para ver el proceso)</label></div></div>
       </div></div>
       <div class="col-md-6 d-none" id="pOptCsd"><label class="form-label small mb-1" for="pEst">Estándar</label>
         <select class="form-select form-select-sm" name="estandar_id" id="pEst"><option value="">El que esté escogido en la cuenta</option><?php foreach ($estandares as $s): ?><option value="<?= (int) $s['id'] ?>"><?= e($s['nombre']) ?></option><?php endforeach ?></select></div>
@@ -143,7 +148,7 @@ $tipos = Programador::TIPOS;
   let mod, modDel, marcados = new Set(), tCron;
   const tipo = () => {
     const t = el('pTipo').value; el('pTipoD').textContent = TIPOS[t].d;
-    el('pOptSal').classList.toggle('d-none', t !== 'sal'); el('pOptCsd').classList.toggle('d-none', t !== 'csd');
+    el('pOptSal').classList.toggle('d-none', t !== 'sal'); el('pOptCsd').classList.toggle('d-none', t !== 'csd'); el('pOptDep').classList.toggle('d-none', t !== 'dep');
     el('pAlc').classList.toggle('d-none', !TIPOS[t].s); el('pAlcInv').classList.toggle('d-none', TIPOS[t].s);
     el('pCredBox').classList.toggle('d-none', ['pqc', 'respaldo'].includes(t));
     el('pAlcInvT').dataset.inv ??= el('pAlcInvT').innerHTML;
@@ -185,6 +190,7 @@ $tipos = Programador::TIPOS;
     el('pId').value = p?.id ?? ''; el('pNom').value = p?.nombre ?? ''; el('pTipo').value = p?.tipo ?? 'completo'; el('pCron').value = p?.cron ?? '0 2 * * 0';
     el('pCred').value = p?.credencial_id ?? ''; el('pNotas').value = p?.notas ?? '';
     el('pSalModo').value = p?.parametros?.modo ?? 'todo'; el('pSalSudo').checked = p ? !!Number(p.parametros?.sudo ?? 1) : true; el('pEst').value = p?.parametros?.estandar_id ?? '';
+    el('pDepMue').value = p?.parametros?.muestras ?? 6; el('pDepSudo').checked = p ? !!Number(p.parametros?.sudo ?? 1) : true;
     const a = p?.alcance ?? {modo: 'todos', valores: []};
     el('pA_' + (a.modo || 'todos')).checked = true;
     document.querySelectorAll('input[name="valores_sitios[]"], input[name="valores_ambientes[]"]').forEach(x => x.checked = (a.valores || []).map(String).includes(x.value) && x.name.includes(a.modo));

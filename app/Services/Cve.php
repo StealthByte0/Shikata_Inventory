@@ -18,7 +18,9 @@ class Cve
             'nombre' => 'Red Hat Enterprise Linux',
             'origen' => 'OVAL v2 de Red Hat (security.access.redhat.com)',
             'versiones' => [
-                '7' => 'https://security.access.redhat.com/data/oval/v2/RHEL7/rhel-7.oval.xml.bz2',
+                // RHEL 7 salió de mantenimiento el 30-jun-2024: rhel-7.oval se congeló ahí. El de ELS (Extended Life Support)
+                // lo contiene completo y sigue recibiendo avisos (corregirlos puede requerir la suscripción ELS).
+                '7' => 'https://security.access.redhat.com/data/oval/v2/RHEL7/rhel-7-els.oval.xml.bz2',
                 '8' => 'https://security.access.redhat.com/data/oval/v2/RHEL8/rhel-8.oval.xml.bz2',
                 '9' => 'https://security.access.redhat.com/data/oval/v2/RHEL9/rhel-9.oval.xml.bz2',
             ],
@@ -73,9 +75,8 @@ class Cve
             if (!@copy($archivo, "$bz.tmp")) throw new \RuntimeException('No se pudo leer el archivo subido.');
             $origen = 'archivo subido';
         } else {
-            $p = proc_open(['curl', '-sSfL', '--max-time', '180', '-o', "$bz.tmp", $url], [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-            $err = stream_get_contents($pipes[2]); fclose($pipes[1]); fclose($pipes[2]);
-            if (proc_close($p) !== 0) { @unlink("$bz.tmp"); throw new \RuntimeException("No se pudo bajar $url: " . trim($err)); }
+            $err = self::bajar($url, "$bz.tmp");
+            if ($err !== null) { @unlink("$bz.tmp"); self::$sinRed = true; throw new \RuntimeException("No se pudo bajar $url: $err"); }
             $origen = $url;
         }
         // Se convierte a un temporal y solo si sale bien reemplaza al anterior
@@ -92,6 +93,33 @@ class Cve
         return "RHEL $v: " . number_format(count($d['avisos'])) . ' avisos con CVE (Red Hat los generó ' . str_replace('T', ' ', (string) $d['generado']) . ')';
     }
 
+    /** true cuando una descarga falló por red en esta corrida: las demás fuentes no se intentan */
+    private static bool $sinRed = false;
+
+    /**
+     * Baja $url a $dest. Primero curl (respeta https_proxy/HTTPS_PROXY del entorno);
+     * si falla y Shikata corre en WSL, reintenta por Windows (powershell.exe), que a veces
+     * sí tiene salida a internet (VPN/agente de red de Windows) cuando WSL no.
+     * @return string|null null si bajó, o el error
+     */
+    private static function bajar(string $url, string $dest): ?string
+    {
+        $p = proc_open(['curl', '-sSfL', '--connect-timeout', '15', '--max-time', '300', '-o', $dest, $url], [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $err = trim((string) stream_get_contents($pipes[2])); fclose($pipes[1]); fclose($pipes[2]);
+        if (proc_close($p) === 0 && filesize($dest) > 0) return null;
+        $ps = '/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe';
+        if (!is_executable($ps) || !is_executable('/usr/bin/wslpath')) return $err;
+        @unlink($dest); touch($dest);
+        $win = trim((string) shell_exec('/usr/bin/wslpath -w ' . escapeshellarg($dest)));
+        if ($win === '') return $err;
+        $cmd = "\$ProgressPreference='SilentlyContinue'; try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 300 -Uri '" . str_replace("'", "''", $url) . "' -OutFile '" . str_replace("'", "''", $win) . "'; exit 0 } catch { Write-Error \$_.Exception.Message; exit 1 }";
+        $p = proc_open([$ps, '-NoProfile', '-NonInteractive', '-Command', $cmd], [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $err2 = trim((string) stream_get_contents($pipes[2])); fclose($pipes[1]); fclose($pipes[2]);
+        clearstatcache(true, $dest);
+        if (proc_close($p) === 0 && is_file($dest) && filesize($dest) > 0) return null;
+        return $err . ' | por Windows: ' . mb_substr(preg_replace('/\s+/', ' ', $err2), 0, 150);
+    }
+
     /** El release de los paquetes dice de qué versión es el OVAL (…el9…) */
     private static function ovalEsDe(string $gen, array $d, string $v): bool
     {
@@ -105,6 +133,7 @@ class Cve
         foreach (self::fuentes() as $k => $f) {
             if (!in_array($k, $claves, true)) continue;
             if ($f['existe'] && filemtime(self::dir() . "/$k.json") > time() - self::VIGENCIA_FUENTE_H * 3600) continue;
+            if (self::$sinRed) { $log("  · fuente {$f['nombre']}: sin salida a internet, se usa la copia" . ($f['existe'] ? ' del ' . $f['actualizado'] : ' (no hay)')); continue; }
             try { $log('  · fuente ' . self::actualizarFuente($f['familia'], $f['ver'])); }
             catch (\Throwable $t) { $log("  · no se pudo actualizar la fuente {$f['nombre']}" . ($f['existe'] ? ' (se usa la copia del ' . $f['actualizado'] . ')' : '') . ': ' . mb_substr($t->getMessage(), 0, 200)); }
         }
@@ -292,6 +321,8 @@ class Cve
     public static function guardar(int $cuenta, ?int $corrida, array $s, string $crudo, ?string $error = null): int
     {
         $inv = $error === null ? self::parsear($crudo) : null;
+        // Con gestor de paquetes pero sin paquetes no hay nada que comparar: es un error de lectura, no un servidor «al día»
+        if ($inv && $inv['gestor'] !== null && !$inv['pkgs']) { $error = 'Se leyó el SO pero no la lista de paquetes (' . $inv['gestor'] . ' no devolvió nada): vuelve a escanear.'; $inv = null; }
         $ev = $inv ? self::evaluar($inv) : null;
         [$fam, $mayor] = $inv ? self::familia($inv['os']) : [null, null];
         $d = ['corrida_id' => $corrida, 'cuenta_id' => $cuenta, 'servidor_id' => $s['id'], 'host' => $s['hostname'], 'ip' => $s['ip_acceso'] ?? null, 'familia' => $fam, 'ver' => $inv['os']['VERSION_ID'] ?? null];

@@ -21,7 +21,7 @@
 <div class="atl-card">
   <div class="card-header d-flex"><span><i class="bi bi-terminal me-2"></i>Bitácora</span><a class="ms-auto small" href="/csd">← Cumplimiento CSD</a></div>
   <pre id="log" class="m-0 p-3 small" style="max-height:40vh;overflow:auto;background:#0b1220;color:#cbd5e1">Esperando…</pre>
-  <div class="card-footer small" id="res"><?= e($c['resumen']) ?></div>
+  <div class="card-footer small" id="res"><?= e(error_humano($c['resumen'])) ?></div>
 </div>
 <?php ob_start() ?>
 <script>

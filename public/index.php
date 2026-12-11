@@ -61,6 +61,15 @@ $r->get('/avatar', 'PerfilController@avatar');
 $r->post('/cuenta/cambiar', 'CuentaController@cambiar');
 // Inventario
 $r->get('/', 'InventarioController@tablero');
+$r->get('/mapa', 'MapaController@index');
+// Dependencias de aplicaciones
+$r->get('/dependencias', 'DependenciasController@index');
+$r->get('/dependencias/flujos', 'DependenciasController@flujos');
+$r->get('/dependencias/servidores', 'DependenciasController@servidores');
+$r->get('/dependencias/servidor', 'DependenciasController@servidor');
+$r->get('/dependencias/corrida', 'DependenciasController@corrida');
+$r->get('/dependencias/progreso', 'DependenciasController@progreso');
+$r->post('/dependencias/lanzar', 'DependenciasController@lanzar');
 $r->get('/servidores', 'InventarioController@servidores');
 $r->get('/servidores/ver', 'InventarioController@ver');
 // Grupos de aplicación

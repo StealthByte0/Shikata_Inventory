@@ -72,7 +72,7 @@ class CisController extends Controller
         Trabajos::limpiarHuerfanas();
         $c = DB::one("SELECT * FROM corridas WHERE id = ? AND cuenta_id = ? AND tipo = 'cis'", [$this->id(), Cuenta::id()]);
         if (!$c) $this->json(['ok' => false], 404);
-        $this->json(['ok' => true, 'estado' => $c['estado'], 'resumen' => $c['resumen'], 'p' => Progreso::leer($c),
+        $this->json(['ok' => true, 'estado' => $c['estado'], 'resumen' => error_humano($c['resumen']), 'p' => Progreso::leer($c),
             'apl' => DB::all('SELECT id, servidor_id, estado, modo, pct_antes, pct_despues, error, por_corregir, corregidas, fallidas FROM cis_aplicaciones WHERE corrida_id = ?', [$c['id']]),
             'log' => (string) @file_get_contents(BASE_PATH . "/storage/corridas/{$c['id']}.log")]);
     }
