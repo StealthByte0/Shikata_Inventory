@@ -6,6 +6,7 @@
   <ul class="small text-body-secondary mb-3">
     <li>Shikata la verifica sola una vez al día (programador) y, si algo no cuadra, lo deja en la bitácora y avisa por los canales de <a href="/admin/alertas">Alertas</a>.</li>
     <li>Borrar un vCenter o una conexión de GCP borra también sus cambios: eso aparecerá aquí como registros faltantes.</li>
+    <li>Un «hueco de numeración» es un id que se gastó sin guardar nada (por ejemplo, un evento del vCenter que ya estaba guardado). No es un borrado: si alguien borrara registros sellados, el siguiente dejaría de cuadrar con su sello.</li>
     <li>Límite: quien tenga la llave maestra y acceso a la base podría rehacer toda la cadena. Para que ni así se pueda, conviene mandar las alertas a otro sistema (Teams, correo o SIEM).</li>
   </ul>
   <form method="post" class="d-flex align-items-center gap-3"><?= csrf_field() ?><button class="btn btn-primary"><i class="bi bi-patch-check me-1"></i>Verificar ahora</button>
@@ -23,6 +24,7 @@
         if ($r['n_alterados']) $d[] = '<span class="text-danger">' . $r['n_alterados'] . ' registro(s) editados: #' . implode(', #', $r['alterados']) . '</span>';
         if ($r['faltan']) $d[] = '<span class="text-danger">Faltan (borrados): ' . e(implode(', ', $r['faltan'])) . '</span>';
         if ($r['sin_sello']) $d[] = $r['sin_sello'] . ' sin sellar todavía';
+        if (!empty($r['huecos'])) $d[] = '<span class="text-body-secondary">' . number_format($r['huecos']) . ' número(s) de id sin usar: huecos de numeración, no registros borrados.</span>';
         echo $d ? implode('<br>', $d) : '<span class="text-body-secondary">Sin diferencias.</span>';
       ?></td></tr>
   <?php endforeach ?>

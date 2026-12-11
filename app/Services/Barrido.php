@@ -115,12 +115,21 @@ class Barrido
             $morefId = array_column(DB::all('SELECT id, moref FROM vm_vmware WHERE vcenter_id = ?', [$vc['id']]), 'id', 'moref');
             $idMoref = array_flip($morefId);
             $porVm = [];
+            // Solo se insertan los que no estén ya guardados: con AUTOINCREMENT, un INSERT OR IGNORE descartado gasta un id
+            // y dejaba huecos en la numeración que la verificación de integridad reportaba como «borrados».
+            $yaEstan = [];
+            $keys = array_values(array_unique(array_map(fn($e) => (int) $e['key'], $eventos)));
+            foreach (array_chunk($keys, 500) as $lote)
+                foreach (DB::all('SELECT evento_key FROM eventos_vmware WHERE vcenter_id = ? AND evento_key IN (' . implode(',', array_fill(0, count($lote), '?')) . ')',
+                                 array_merge([$vc['id']], $lote)) as $x) $yaEstan[(int) $x['evento_key']] = true;
             foreach ($eventos as $e) {
                 $fl = date('Y-m-d H:i:s', strtotime((string) $e['fecha']) ?: time());
+                $porVm[(string) $e['vm_moref']][] = $e + ['fecha_local' => $fl];
+                if (isset($yaEstan[(int) $e['key']])) continue;
+                $yaEstan[(int) $e['key']] = true;   // por si el vCenter manda el mismo evento dos veces
                 DB::run('INSERT OR IGNORE INTO eventos_vmware (cuenta_id, vcenter_id, corrida_id, evento_key, tipo, fecha, usuario, vm_moref, vm_id, vm_nombre, antes, despues, mensaje)
                          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)', [$cuenta, $vc['id'], $corrida, $e['key'], $e['tipo'], $fl, $e['usuario'], $e['vm_moref'],
                          $morefId[$e['vm_moref']] ?? null, $e['vm_nombre'], $e['antes'], $e['despues'], $e['mensaje']]);
-                $porVm[(string) $e['vm_moref']][] = $e + ['fecha_local' => $fl];
             }
             // A cada cambio, el usuario del evento más reciente que lo explica
             foreach ($cambios as &$c) {

@@ -41,17 +41,28 @@ class Cadena
             try {
                 $ult = DB::one("SELECT id, sello FROM $t WHERE sello IS NOT NULL ORDER BY id DESC LIMIT 1");
                 $prev = $ult['sello'] ?? self::GENESIS;
+                $a = self::leerAncla($t); $ant = (int) ($ult['id'] ?? 0); $huecos = []; $borrados = [];
                 // solo lo posterior al último sellado: un registro «sin sello» metido antes rompería la cadena y se reporta en verificar()
-                foreach (DB::all("SELECT * FROM $t WHERE sello IS NULL AND id > ? ORDER BY id", [(int) ($ult['id'] ?? 0)]) as $r) {
+                foreach (DB::all("SELECT * FROM $t WHERE sello IS NULL AND id > ? ORDER BY id", [$ant]) as $r) {
+                    $id = (int) $r['id'];
+                    if ($ant && $id > $ant + 1) {
+                        // Ids que nunca se sellaron (un insert descartado gasta id): hueco de numeración, no borrado.
+                        // Pero si el ancla dice que ya se habían sellado más allá de $ant, esos últimos sí se borraron.
+                        $hasta = min($id - 1, max($ant, (int) ($a['ultimo'] ?? 0)));
+                        if ($hasta > $ant) $borrados[] = [$ant + 1, $hasta];
+                        if ($id - 1 > max($ant, $hasta)) $huecos[] = [max($ant, $hasta) + 1, $id - 1];
+                    }
                     $prev = self::firma($prev, $r, $cols);
-                    DB::run("UPDATE $t SET sello = ? WHERE id = ?", [$prev, $r['id']]); $n++; $last = (int) $r['id'];
+                    DB::run("UPDATE $t SET sello = ? WHERE id = ?", [$prev, $r['id']]); $n++; $last = $ant = $id;
                 }
                 $pdo->exec('COMMIT');
             } catch (\Throwable $e) { $pdo->exec('ROLLBACK'); throw $e; }
-            if (isset($last)) {
+            if (isset($last)) {   // el ancla se escribe tras el COMMIT; $huecos/$borrados vienen del bloque de arriba
                 @mkdir(dirname(self::ancla($t)), 0700, true);
                 $a = self::leerAncla($t);
                 $a['ultimo'] = $last; $a['primero'] ??= (int) DB::val("SELECT MIN(id) FROM $t WHERE sello IS NOT NULL");
+                if ($huecos) $a['huecos'] = array_merge($a['huecos'] ?? [], $huecos);
+                if ($borrados) $a['borrados'] = array_merge($a['borrados'] ?? [], $borrados);
                 file_put_contents(self::ancla($t), json_encode($a), LOCK_EX); unset($last);
             }
         }
@@ -70,15 +81,20 @@ class Cadena
         $cols = self::TABLAS[$t][1];
         $r = ['tabla' => $t, 'nombre' => self::TABLAS[$t][0], 'ok' => true, 'sellados' => 0, 'sin_sello' => 0, 'alterados' => [], 'faltan' => [], 'ultimo' => null, 'nota' => null];
         $prev = self::GENESIS; $esperado = null;
+        $a = self::leerAncla($t);
+        // Huecos de numeración: ids que nunca llegaron a sellarse (no son borrados). Si se borraran los registros de
+        // alrededor de uno, el siguiente no cuadraría con su sello y saldría como editado.
+        $conocidos = $a['huecos'] ?? []; $r['huecos'] = array_sum(array_map(fn($h) => $h[1] - $h[0] + 1, $conocidos));
         $st = DB::pdo()->query("SELECT * FROM $t ORDER BY id");
         while ($x = $st->fetch()) {
             if ($x['sello'] === null) { $r['sin_sello']++; continue; }
             $id = (int) $x['id'];
-            if ($esperado !== null && $id !== $esperado) $r['faltan'][] = $esperado === $id - 1 ? "#$esperado" : "#{$esperado}–#" . ($id - 1);
+            if ($esperado !== null && $id !== $esperado)
+                foreach (self::restar([$esperado, $id - 1], array_merge($conocidos, $a['borrados'] ?? [])) as [$i, $f]) $r['faltan'][] = $i === $f ? "#$i" : "#{$i}–#$f";
             if (!hash_equals(self::firma($prev, $x, $cols), (string) $x['sello'])) $r['alterados'][] = $id;
             $prev = (string) $x['sello']; $esperado = $id + 1; $r['sellados']++; $r['ultimo'] = $id;
         }
-        $a = self::leerAncla($t);
+        foreach ($a['borrados'] ?? [] as [$i, $f]) $r['faltan'][] = ($i === $f ? "#$i" : "#{$i}–#$f") . ' (sellados y borrados)';
         if (!empty($a['ultimo']) && (int) $a['ultimo'] > (int) $r['ultimo']) $r['faltan'][] = '#' . ((int) $r['ultimo'] + 1) . '–#' . $a['ultimo'] . ' (los últimos)';
         if (!empty($a['primero']) && $r['sellados'] && (int) DB::val("SELECT MIN(id) FROM $t WHERE sello IS NOT NULL") > (int) $a['primero'])
             $r['faltan'][] = 'los primeros (desde #' . $a['primero'] . ')';
@@ -103,6 +119,48 @@ class Cadena
             catch (\Throwable $e) {}
         }
         return "✖ Integridad: $txt";
+    }
+
+    /** Lo que queda de [i, f] después de quitarle los rangos conocidos */
+    private static function restar(array $rango, array $quitar): array
+    {
+        $res = [$rango];
+        foreach ($quitar as [$qi, $qf]) {
+            $n = [];
+            foreach ($res as [$i, $f]) {
+                if ($qf < $i || $qi > $f) { $n[] = [$i, $f]; continue; }
+                if ($qi > $i) $n[] = [$i, $qi - 1];
+                if ($qf < $f) $n[] = [$qf + 1, $f];
+            }
+            $res = $n;
+        }
+        return $res;
+    }
+
+    /**
+     * Para los huecos que ya había antes de que sellar() los anotara: reconoce como «hueco de numeración» cada hueco
+     * cuyo registro siguiente cuadra con su sello (si alguien hubiera borrado registros sellados, ese no cuadraría).
+     * Con $aplicar = false solo dice cuáles reconocería. Queda en la bitácora.
+     */
+    public static function reconocerHuecos(string $t, bool $aplicar = false, string $quien = 'sistema'): array
+    {
+        $cols = self::TABLAS[$t][1]; $a = self::leerAncla($t); $conocidos = $a['huecos'] ?? [];
+        $nuevos = []; $rechazados = []; $prev = self::GENESIS; $esperado = null;
+        $st = DB::pdo()->query("SELECT * FROM $t WHERE sello IS NOT NULL ORDER BY id");
+        while ($x = $st->fetch()) {
+            $id = (int) $x['id'];
+            $cuadra = hash_equals(self::firma($prev, $x, $cols), (string) $x['sello']);
+            if ($esperado !== null && $id !== $esperado)
+                foreach (self::restar([$esperado, $id - 1], $conocidos) as $h) { if ($cuadra) $nuevos[] = $h; else $rechazados[] = $h; }
+            $prev = (string) $x['sello']; $esperado = $id + 1;
+        }
+        if ($aplicar && $nuevos) {
+            $a['huecos'] = array_merge($conocidos, $nuevos);
+            file_put_contents(self::ancla($t), json_encode($a), LOCK_EX);
+            \App\Core\Auth::log(null, $quien, 'integridad_huecos', self::TABLAS[$t][0] . ': reconocidos como huecos de numeración '
+                . implode(', ', array_map(fn($h) => "#{$h[0]}–#{$h[1]}", $nuevos)));
+        }
+        return ['reconocidos' => $nuevos, 'rechazados' => $rechazados];
     }
 
     public static function verificarTodo(): array
