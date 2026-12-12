@@ -11,7 +11,7 @@ Entrada (stdin, JSON): {"hosts": [{"id": 1, "ip": "10.0.0.1", "puerto": 22, "via
                         "hilos": 10, "timeout": 12}
 Salida (stdout): una línea JSON por servidor: {"id", "ok", "error" | "banner", "kex", "hostkey", "cifrados", "macs"}
 """
-import json, socket, struct, subprocess, sys, threading, time
+import json, os, signal, socket, struct, subprocess, sys, threading, time
 from concurrent.futures import ThreadPoolExecutor
 
 MI_BANNER = b'SSH-2.0-Shikata_PQCheck_1.0\r\n'
@@ -22,9 +22,14 @@ class Canal:
     def __init__(self, h, timeout):
         self.t, self.fin = timeout, time.time() + timeout
         self.p = self.s = None
+        pto = str(h.get('puerto') or 22)
         if h.get('via'):
-            argv = [a.replace('%h', h['ip']).replace('%p', str(h.get('puerto') or 22)) for a in h['via']]
-            self.p = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
+            argv = [a.replace('%h', h['ip']).replace('%p', pto) for a in h['via']]
+            self.p = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0, start_new_session=True)
+        elif (cfg := camino_de_config(h['ip'], pto)):
+            # Sin bastión en la app: respeta el ProxyCommand / ProxyJump de ~/.ssh/config, igual que ssh y Ansible
+            self.p = subprocess.Popen(cfg, shell=isinstance(cfg, str), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                      stderr=subprocess.PIPE, bufsize=0, start_new_session=True)
         else:
             self.s = socket.create_connection((h['ip'], int(h.get('puerto') or 22)), timeout=timeout)
 
@@ -64,10 +69,31 @@ class Canal:
         try:
             if self.s: self.s.close()
             if self.p:
-                self.p.stdin.close(); self.p.terminate()
+                self.p.stdin.close()
+                try: os.killpg(self.p.pid, signal.SIGTERM)   # ProxyCommand por /bin/sh: termina también a sus hijos
+                except Exception: self.p.terminate()
                 try: self.p.wait(3)
                 except Exception: self.p.kill()
         except Exception: pass
+
+
+def camino_de_config(ip, pto):
+    """ProxyCommand (cadena para /bin/sh) o ProxyJump (argv de ssh -W) que ~/.ssh/config da a ip:puerto; None = directo."""
+    try:
+        o = subprocess.run(['ssh', '-G', '-p', pto, ip], capture_output=True, text=True, timeout=5).stdout
+    except Exception:
+        return None
+    v = {}
+    for l in o.splitlines():
+        k, _, r = l.partition(' ')
+        if k in ('proxycommand', 'proxyjump', 'hostname'): v[k] = r.strip()
+    pc, pj, ip = v.get('proxycommand', 'none'), v.get('proxyjump', 'none'), v.get('hostname') or ip   # %h = nombre ya resuelto por la config
+    if pc and pc.lower() != 'none':
+        return 'exec ' + pc.replace('%%', '\0').replace('%h', ip).replace('%p', pto).replace('%n', ip).replace('\0', '%')
+    if pj and pj.lower() != 'none':
+        *antes, ultimo = pj.split(',')
+        return ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10'] + (['-J', ','.join(antes)] if antes else []) + ['-W', ip + ':' + pto, ultimo]
+    return None
 
 
 def nombres(p, i):
