@@ -119,9 +119,11 @@ class Tablero
     private static function peores(int $c): array
     {
         $e = Estandar::actual($c);
-        $rows = DB::all("SELECT m.servidor_id id, m.host label, m.pct value FROM csd_mediciones m
+        // nombre actual del servidor (el de la medición puede ser viejo); el de la medición solo si ya no existe
+        $rows = DB::all("SELECT m.servidor_id id, COALESCE(NULLIF(s.hostname, ''), m.host) label, m.pct value FROM csd_mediciones m
                 JOIN (SELECT servidor_id, MAX(id) id FROM csd_mediciones WHERE cuenta_id = ? AND estandar_id = ? AND estado = 'ok' GROUP BY servidor_id) u ON u.id = m.id
-                ORDER BY m.pct, m.host LIMIT 10", [$c, $e['id']]);
+                LEFT JOIN servidores s ON s.id = m.servidor_id
+                ORDER BY m.pct, label LIMIT 10", [$c, $e['id']]);
         return ['estandar' => $e['nombre'], 'rows' => array_map(fn($r) => ['label' => $r['label'], 'value' => (float) $r['value'], 'href' => '/csd/servidor?id=' . $r['id']], $rows)];
     }
 

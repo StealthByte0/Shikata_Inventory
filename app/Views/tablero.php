@@ -16,11 +16,16 @@ $pasos = [
 ];
 ?>
 <div class="row g-3 mb-3">
-  <?php foreach ([['VMs en VMware', $vms, 'boxes', '/vmware'], ['Encendidas', $encendidas, 'power', '/vmware'], ['Linux candidatas', $linux, 'ubuntu', '/vmware?f=linux'],
-                  ['Servidores en inventario', $servidores, 'server', '/servidores'], ['Sin acceso / pendientes', $pendientes, 'shield-lock', '/sin-acceso']] as [$t, $n, $i, $u]): ?>
+  <?php // [título, número, ícono, liga, [parte, total, texto de la proporción]]
+  foreach ([['VMs en VMware', $vms, 'boxes', '/vmware', null], ['Encendidas', $encendidas, 'power', '/vmware', [$encendidas, $vms, 'de las VMs']],
+            ['Linux candidatas', $linux, 'ubuntu', '/vmware?f=linux', [$linux, $encendidas, 'de las encendidas']],
+            ['Servidores en inventario', $servidores, 'server', '/servidores', [$servidores, $linux, 'de las Linux candidatas']],
+            ['Sin acceso / pendientes', $pendientes, 'shield-lock', '/sin-acceso', [$pendientes, $linux, 'de las Linux candidatas']]] as [$t, $n, $i, $u, $prop]):
+    $pc = $prop && $prop[1] ? min(100, round($prop[0] / $prop[1] * 100)) : null; ?>
   <div class="col-6 col-lg">
     <a href="<?= $u ?>" class="text-decoration-none"><div class="small-box text-bg-<?= $i === 'shield-lock' && $n ? 'warning' : 'primary' ?> mb-0">
-      <div class="inner"><h3><?= number_format((int) $n) ?></h3><p><?= e($t) ?></p></div>
+      <div class="inner"><h3 data-sg-cuenta="<?= (int) $n ?>"><?= number_format((int) $n) ?></h3><p class="mb-0"><?= e($t) ?></p>
+        <?php if ($pc !== null): ?><div class="sg-cob"><i style="width:<?= $pc ?>%"></i></div><div class="sg-cob-t"><span><?= $pc ?> %</span> <span><?= e($prop[2]) ?></span></div><?php else: ?><div class="sg-cob" style="visibility:hidden"></div><div class="sg-cob-t">&nbsp;</div><?php endif ?></div>
       <i class="small-box-icon bi bi-<?= $i ?>" style="font-size:3.2rem;opacity:.25;position:absolute;right:1rem;top:1rem"></i>
     </div></a>
   </div>
@@ -109,8 +114,52 @@ $charts['gPqc'] = ['dona', ['titulo' => 'SSH postcuántico', 'centro' => ['valor
 $vm = $g['vmware'];
 $charts['gVm'] = ['columnas', ['titulo' => 'VMs por datacenter', 'x' => $vm['x'], 'series' => [['nombre' => 'Encendidas', 'vals' => $vm['series'][0]['vals'], 'color' => 'var(--sg-1)'],
   ['nombre' => 'Apagadas', 'vals' => $vm['series'][1]['vals'], 'color' => 'var(--sg-neutro)']], 'vacio' => 'Se llena con el barrido de VMware.']];
+/* ---------- Pulso de la flota: mosaicos con tendencia ---------- */
+$estPct = fn($p) => $p === null ? 'info' : ($p >= 90 ? 'ok' : ($p >= 75 ? 'warn' : 'crit'));
+$estTxt = ['ok' => 'Cumple la meta', 'warn' => 'Cerca de la meta', 'crit' => 'Lejos de la meta', 'info' => ''];
+$sumaSeries = fn($x) => array_map(fn($j) => array_sum(array_map(fn($s) => (int) ($s['vals'][$j] ?? 0), $x['series'])), array_keys($x['x']));
+$c0 = $g['cumplimiento'][0] ?? null; $evo0 = null;
+foreach ($g['evolucion'] as $se) if ($c0 && $se['nombre'] === $c0['nombre']) $evo0 = $se;
+$evoVals = $evo0 ? array_map(fn($p) => (float) $p[1], $evo0['pts']) : [];
+$evoDelta = null;
+if ($evo0 && count($evo0['pts']) > 1) {   // contra el último punto de hace 30 días o más (si no hay, contra el primero)
+  $lim = date('Y-m-d', strtotime('-30 days')); $ref = $evo0['pts'][0];
+  foreach ($evo0['pts'] as $pt) if ($pt[0] <= $lim) $ref = $pt;
+  $evoDelta = round(end($evoVals) - (float) $ref[1], 1);
+}
+$camSem = $sumaSeries($g['cambios']); $actDia = $sumaSeries($g['actividad']);
+$pqTot = $pq['hibrido'] + $pq['clasico'] + $pq['error']; $pqPct = $pqTot ? round($pq['hibrido'] / $pqTot * 100) : null;
+$cveEsc = (int) $v['escaneados'];
+$pulso = [
+  'pCum' => ['titulo' => 'Cumplimiento', 'icono' => 'shield-check', 'valor' => $c0['prom'] ?? null, 'dec' => 1, 'suf' => ' %', 'estado' => $estPct($c0['prom'] ?? null), 'estadoTxt' => $estTxt[$estPct($c0['prom'] ?? null)],
+    'sub' => $c0 ? $c0['nombre'] . ' · ' . $c0['n'] . ' srv' : \App\Core\I18n::t('mide servidores en Cumplimiento'), 'serie' => array_slice($evoVals, -40), 'href' => '/csd',
+    'delta' => $evoDelta !== null ? ['v' => $evoDelta, 'dec' => 1, 'suf' => ' pts', 'texto' => 'en 30 días', 'bueno' => 'sube'] : null],
+  'pPar' => ['titulo' => 'Parchados', 'icono' => 'bandaid', 'valor' => $pa['total'] ? $pa90 : null, 'suf' => ' %', 'estado' => $estPct($pa['total'] ? $pa90 : null), 'estadoTxt' => 'meta 90 %',
+    'sub' => number_format($pa['d30'] + $pa['d90']) . ' / ' . number_format($pa['total']) . ' · ' . \App\Core\I18n::t('en los últimos 90 días'), 'anillo' => $pa90, 'href' => '/servidores'],
+  'pCve' => ['titulo' => 'Con aviso crítico', 'icono' => 'bug', 'valor' => $cveEsc ? (int) $v['crit'] : null, 'estado' => $cveEsc ? ($v['crit'] ? 'crit' : 'ok') : 'info', 'estadoTxt' => $v['crit'] ? 'Hay servidores con avisos críticos' : 'Sin avisos críticos',
+    'sub' => $cveEsc ? \App\Core\I18n::t('servidores') . ' · ' . number_format($cveEsc) . ' ' . \App\Core\I18n::t('escaneados') : \App\Core\I18n::t('escanea en Vulnerabilidades'), 'anillo' => $cveEsc ? round($v['crit'] / $cveEsc * 100) : null, 'href' => '/cve'],
+  'pPqc' => ['titulo' => 'SSH híbrido PQC', 'icono' => 'shield-lock', 'valor' => $pqPct, 'suf' => ' %', 'estado' => $pqPct === null ? 'info' : ($pqPct >= 90 ? 'ok' : ($pqPct >= 50 ? 'warn' : 'serio')), 'estadoTxt' => 'meta: todo híbrido',
+    'sub' => $pqTot ? number_format($pq['hibrido']) . ' / ' . number_format($pqTot) . ' ' . \App\Core\I18n::t('servidores') : \App\Core\I18n::t('revisa en Postcuántico'), 'anillo' => $pqPct, 'href' => '/postcuantico'],
+  'pCam' => ['titulo' => 'Cambios esta semana', 'icono' => 'arrow-left-right', 'valor' => end($camSem) ?: 0, 'estado' => 'info', 'sub' => \App\Core\I18n::t('VMware y GCP · 12 semanas'), 'serie' => $camSem, 'href' => '/cambios',
+    'delta' => count($camSem) > 1 ? ['v' => end($camSem) - $camSem[count($camSem) - 2], 'texto' => 'vs. semana pasada', 'bueno' => 'neutro'] : null],
+  'pAct' => ['titulo' => 'Corridas (30 días)', 'icono' => 'activity', 'valor' => array_sum($actDia), 'estado' => 'info', 'sub' => \App\Core\I18n::t('barridos, recolecciones y mediciones'), 'serie' => $actDia, 'href' => '/corridas',
+    'delta' => ['v' => array_sum(array_slice($actDia, -7)), 'texto' => 'en los últimos 7 días', 'bueno' => 'neutro']],
+];
+// el traductor no entra a los scripts: los textos de los mosaicos se traducen aquí
+$tr = fn($x) => \App\Core\I18n::t($x);
+foreach ($pulso as $k => $d) {
+  foreach (['titulo', 'estadoTxt'] as $c) if (!empty($d[$c])) $d[$c] = $tr($d[$c]);
+  if (!empty($d['delta']['texto'])) $d['delta']['texto'] = $tr($d['delta']['texto']);
+  $charts[$k] = ['mosaico', $d];
+}
 ?>
-<div class="d-flex align-items-center mt-1 mb-2"><h6 class="mb-0 text-uppercase small fw-bold text-body-secondary"><i class="bi bi-graph-up-arrow me-1"></i>Panorama de <?= e($cta['nombre']) ?></h6>
+<div class="sg-tablero">
+<div class="d-flex align-items-center mt-1 mb-2"><h6 class="mb-0 text-uppercase small fw-bold text-body-secondary"><i class="bi bi-heart-pulse me-1"></i><span>Pulso de</span> <?= e($cta['nombre']) ?></h6>
+  <small class="ms-auto text-body-secondary">Lo más importante de un vistazo · clic para ir al detalle</small></div>
+<div class="row g-3 mb-4">
+  <?php foreach (array_keys($pulso) as $k): ?><div class="col-6 col-md-4 col-xl-2"><div id="<?= $k ?>" class="h-100"></div></div><?php endforeach ?>
+</div>
+<div class="d-flex align-items-center mt-1 mb-2"><h6 class="mb-0 text-uppercase small fw-bold text-body-secondary"><i class="bi bi-graph-up-arrow me-1"></i><span>Panorama de</span> <?= e($cta['nombre']) ?></h6>
   <small class="ms-auto text-body-secondary">Se actualiza solo con cada barrido, recolección y medición · pasa el mouse sobre las gráficas</small></div>
 
 <div class="row g-3 mb-3">
@@ -138,7 +187,7 @@ $charts['gVm'] = ['columnas', ['titulo' => 'VMs por datacenter', 'x' => $vm['x']
   <div class="col-lg-7"><div class="atl-card h-100"><div class="card-header"><i class="bi bi-lightning-charge me-2"></i>Aplicar CIS</div>
     <div class="p-3"><div class="row g-3">
       <?php foreach ([['eye', $g['cis']['sims'], 'Simulaciones'], ['lightning-charge', $g['cis']['apl'], 'Aplicaciones'], ['hdd-stack', $g['cis']['srv'], 'Servidores endurecidos'], ['check2-all', $g['cis']['reglas'], 'Reglas corregidas']] as [$i, $n, $t]): ?>
-        <div class="col-6 col-md-3"><div class="sg-kpi"><i class="bi bi-<?= $i ?> ico"></i><div><div class="v"><?= number_format($n) ?></div><div class="t"><?= $t ?></div></div></div></div>
+        <div class="col-6 col-md-3"><div class="sg-kpi"><i class="bi bi-<?= $i ?> ico"></i><div><div class="v" data-sg-cuenta="<?= (int) $n ?>"><?= number_format($n) ?></div><div class="t"><?= $t ?></div></div></div></div>
       <?php endforeach ?></div>
       <p class="small text-body-secondary mb-0 mt-3"><i class="bi bi-info-circle me-1"></i>Cada aplicación respalda /etc y vuelve a medir: el % de después entra a «Cumplimiento por estándar» y a la evolución.
         <?php if (puede('operador')): ?><a href="/cis">Ir a Aplicar CIS →</a><?php endif ?></p></div></div></div>
@@ -157,8 +206,8 @@ $charts['gVm'] = ['columnas', ['titulo' => 'VMs por datacenter', 'x' => $vm['x']
 <div class="row g-3 mb-3">
   <div class="col-lg-4"><div class="atl-card h-100"><?= $card('gPar', 'bandaid', 'Parches', 'días desde el último paquete instalado') ?><div class="p-3" id="gPar"></div></div></div>
   <div class="col-lg-4"><div class="atl-card h-100"><?= $card('gReb', 'arrow-repeat', 'Reinicios', 'días desde el último arranque') ?><div class="p-3"><div id="gReb"></div>
-    <div class="row g-3 mt-1"><div class="col-6"><div class="sg-kpi"><i class="bi bi-hourglass-split ico"></i><div><div class="v"><?= number_format($re['viejo']) ?></div><div class="t">más de 180 días sin reiniciar</div></div></div></div>
-      <div class="col-6"><div class="sg-kpi"><i class="bi bi-bug ico"></i><div><div class="v"><?= number_format($v['reinicio']) ?></div><div class="t">con kernel nuevo sin reiniciar (CVE)</div></div></div></div></div>
+    <div class="row g-3 mt-1"><div class="col-6"><div class="sg-kpi"><i class="bi bi-hourglass-split ico"></i><div><div class="v" data-sg-cuenta="<?= (int) $re['viejo'] ?>"><?= number_format($re['viejo']) ?></div><div class="t">más de 180 días sin reiniciar</div></div></div></div>
+      <div class="col-6"><div class="sg-kpi"><i class="bi bi-bug ico"></i><div><div class="v" data-sg-cuenta="<?= (int) $v['reinicio'] ?>"><?= number_format($v['reinicio']) ?></div><div class="t">con kernel nuevo sin reiniciar (CVE)</div></div></div></div></div>
     <p class="small text-body-secondary mb-0 mt-3"><i class="bi bi-info-circle me-1"></i>Un servidor sin reiniciar en meses suele tener un kernel parchado que aún no corre.</p></div></div></div>
   <div class="col-lg-4"><div class="atl-card h-100"><?= $card('gAmb', 'layers', 'Ambientes', $amSin && !$am ? 'ningún servidor tiene ambiente asignado' : '') ?><div class="p-3" id="gAmb"></div></div></div>
 </div>
@@ -176,10 +225,11 @@ $charts['gVm'] = ['columnas', ['titulo' => 'VMs por datacenter', 'x' => $vm['x']
   <div class="col-lg-5"><div class="atl-card h-100"><div class="card-header"><i class="bi bi-cpu me-2"></i>Capacidad asignada <small class="text-body-secondary fw-normal ms-1">VMs encendidas</small></div>
     <div class="p-3"><div class="row g-3">
       <?php foreach ([['power', $vm['kpi']['on'], 'VMs encendidas'], ['cpu', $vm['kpi']['vcpu'], 'vCPU asignadas'], ['memory', $vm['kpi']['ram_gb'], 'GB de RAM asignados'], ['exclamation-triangle', $vm['kpi']['sin_tools'], 'Encendidas sin VMware Tools']] as [$i, $n, $t]): ?>
-        <div class="col-6"><div class="sg-kpi"><i class="bi bi-<?= $i ?> ico"></i><div><div class="v"><?= number_format($n) ?></div><div class="t"><?= $t ?></div></div></div></div>
+        <div class="col-6"><div class="sg-kpi"><i class="bi bi-<?= $i ?> ico"></i><div><div class="v" data-sg-cuenta="<?= (int) $n ?>"><?= number_format($n) ?></div><div class="t"><?= $t ?></div></div></div></div>
       <?php endforeach ?></div>
       <p class="small text-body-secondary mb-0 mt-3"><i class="bi bi-info-circle me-1"></i>Sin VMware Tools, vCenter no ve la IP ni el hostname de la VM y no se puede apagar limpio. <a href="/vmware">Ir a VMware →</a></p></div></div></div>
 </div>
+</div><!-- /sg-tablero -->
 <?php ob_start() ?>
 <script>
 (() => { const C = <?= json_encode($charts, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;

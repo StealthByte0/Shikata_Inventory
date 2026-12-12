@@ -19,7 +19,8 @@ class DependenciasController extends Controller
         $cuenta = Cuenta::id(); $f = $this->filtros();
         $g = Dependencias::grafo($cuenta, $f);
         $ult = Dependencias::ultimos($cuenta);
-        $this->render('dependencias/index', ['titulo' => 'Dependencias de aplicaciones', 'f' => $f, 'g' => $g,
+        $this->render('dependencias/index', ['titulo' => 'Dependencias de aplicaciones', 'f' => $f, 'g' => $g, 'pan' => Dependencias::panorama($cuenta, $g['fl']),
+            'activos' => (int) DB::val("SELECT COUNT(*) FROM servidores WHERE cuenta_id = ? AND estado = 'activo'", [$cuenta]),
             'srvF' => $f['srv'] ? DB::one('SELECT id, hostname FROM servidores WHERE id = ? AND cuenta_id = ?', [$f['srv'], $cuenta]) : null,
             'sitios' => array_values(array_unique(array_column(Mapa::servidoresBase($cuenta), 'sitio'))),
             'kpi' => ['escaneados' => count(array_filter($ult, fn($e) => $e['estado'] === 'ok')), 'flujos' => (int) DB::val('SELECT COUNT(*) FROM dep_flujos WHERE cuenta_id = ?', [$cuenta]),
@@ -37,7 +38,7 @@ class DependenciasController extends Controller
             $this->csv('shikata_dependencias_' . date('Ymd_Hi') . '.csv', ['Origen', 'Proceso origen', 'Destino', 'Puerto', 'Servicio', 'Proceso destino', 'Fotos', 'Primera vez', 'Última vez', 'Gestión/monitoreo', 'Visto desde'],
                 array_map(fn($x) => [$x['o_nombre'], $x['proc_cli'], $x['d_nombre'], $x['puerto'], $x['servicio'], $x['proc_srv'], $x['vistas'], $x['primera'], $x['ultima'], $x['gestion'] ? 'sí' : 'no', implode(' y ', $x['desde'])], $rows));
         }
-        $this->render('dependencias/flujos', ['titulo' => 'Dependencias · flujos', 'f' => $f, 'rows' => $rows, 'fotos' => Dependencias::fotos($cuenta)]);
+        $this->render('dependencias/flujos', ['titulo' => 'Dependencias · flujos', 'f' => $f, 'rows' => $rows, 'fn' => Dependencias::funciones($cuenta, $rows), 'fotos' => Dependencias::fotos($cuenta)]);
     }
 
     /** Servidores para escanear y corridas */
@@ -61,7 +62,7 @@ class DependenciasController extends Controller
         if (!$s) { flash('Ese servidor no existe en esta cuenta.', 'error'); $this->redirect('/dependencias'); }
         $gest = (bool) $this->input('gestion');
         $this->render('dependencias/servidor', ['titulo' => 'Dependencias · ' . $s['hostname'], 's' => $s, 'gest' => $gest,
-            'imp' => Dependencias::impacto($cuenta, $sid, $gest), 'g' => Dependencias::grafo($cuenta, ['srv' => $sid, 'saltos' => 1, 'gestion' => $gest]),
+            'imp' => ($imp = Dependencias::impacto($cuenta, $sid, $gest)), 'mono' => Dependencias::mono($cuenta, $sid, $imp, $s['hostname']), 'g' => Dependencias::grafo($cuenta, ['srv' => $sid, 'saltos' => 1, 'gestion' => $gest]),
             'ult' => Dependencias::ultimos($cuenta)[$sid] ?? null, 'fotos' => Dependencias::fotos($cuenta)[$sid] ?? 0,
             'hist' => DB::all('SELECT * FROM dep_escaneos WHERE cuenta_id = ? AND servidor_id = ? ORDER BY id DESC LIMIT 10', [$cuenta, $sid])]);
     }

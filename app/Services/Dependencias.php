@@ -322,7 +322,94 @@ class Dependencias
         foreach ($nodos as &$n) if ($n['t'] === 'ext') { $n['d'] = count($n['ips']) . ' IP fuera del inventario: ' . implode(', ', array_slice(array_keys($n['ips']), 0, 8)) . (count($n['ips']) > 8 ? '…' : ''); unset($n['ips']); } unset($n);
         $deg = []; foreach ($ligas as [$a, $b]) { $deg[$a] = ($deg[$a] ?? 0) + 1; $deg[$b] = ($deg[$b] ?? 0) + 1; }
         foreach ($ligas as &$l) $l[2]['p'] = array_values($l[2]['p']); unset($l);
-        return ['nodos' => array_values(array_map(fn($n) => $n + ['k' => $deg[$n['id']] ?? 0], $nodos)), 'ligas' => array_values($ligas), 'flujos' => count($flujos)];
+        return ['nodos' => array_values(array_map(fn($n) => $n + ['k' => $deg[$n['id']] ?? 0], $nodos)), 'ligas' => array_values($ligas), 'flujos' => count($flujos), 'fl' => array_values($flujos)];
+    }
+
+    /** Nombre y color (variable CSS) de cada función; lo de fuera del inventario va en gris */
+    public const TIPOS = ['abap' => ['SAP ABAP', 'var(--sg-1)'], 'java' => ['SAP Java', 'var(--sg-2)'], 'bd' => ['Base de datos', 'var(--sg-3)'], 'web' => ['Web y aplicaciones', 'var(--sg-4)'],
+        'arch' => ['Archivos (NFS / SMB)', 'var(--sg-5)'], 'otro' => ['Otro o sin descubrir', 'var(--sg-tinta2)'], 'srv' => ['Servidor', 'var(--sg-1)'], 'ext' => ['Fuera del inventario', 'var(--sg-neutro)']];
+
+    /** Función de cada punto de los flujos (sNNN o ip:…): la de Software descubierto; si atiende NFS/SMB y no se sabe, «archivos» */
+    public static function funciones(int $cuenta, array $flujos): array
+    {
+        $roles = self::roles($cuenta); $r = [];
+        foreach ($flujos as $x) foreach (['o', 'd'] as $k) $r[$x[$k]] ??= str_starts_with($x[$k], 's') ? ($roles[(int) substr($x[$k], 1)] ?? 'otro') : 'ext';
+        foreach ($flujos as $x) if (in_array((int) $x['puerto'], self::PUERTOS_ARCHIVOS, true) && $r[$x['d']] === 'otro') $r[$x['d']] = 'arch';
+        return $r;
+    }
+
+    /** Servicio sin el detalle de instancia: «SAP NetWeaver AS ABAP · gateway 00» → «SAP gateway»; para agrupar en la cadena de consumo */
+    public static function servicioCorto(string $s): string
+    {
+        if (preg_match('/·\s*(gateway|dispatcher|message server|ICM HTTPS?|ICM HTTP|sapstartsrv HTTPS?|sapstartsrv)/i', $s, $m)) return 'SAP ' . strtolower($m[1]);
+        if (preg_match('/^SAP (gateway|dispatcher)/i', $s, $m)) return 'SAP ' . strtolower($m[1]);
+        return trim(preg_replace('/\s*\((instancia|instance)[^)]*\)|\s+\d{2}$/i', '', $s));
+    }
+
+    /**
+     * Resumen para el encabezado del mapa: mosaicos, cadena de consumo (función del cliente → servicio → servidor que lo atiende)
+     * y los rankings de servicios y servidores de los que más se depende. $fl = flujos ya filtrados (grafo()['fl']).
+     */
+    public static function panorama(int $cuenta, array $fl): array
+    {
+        $fn = self::funciones($cuenta, $fl);
+        $info = []; foreach (Mapa::servidoresBase($cuenta) as $x) $info['s' . $x['id']] = $x;
+        $nom = []; foreach ($fl as $x) { $nom[$x['o']] = $x['o_nombre']; $nom[$x['d']] = $x['d_nombre']; }
+        $consSrv = []; $consServ = []; $prov = []; $ext = []; $redes = []; $cruces = []; $nuevas = array_fill(0, 30, 0);
+        $hoy = strtotime('today');
+        foreach ($fl as $x) {
+            $sv = self::servicioCorto($x['servicio']);
+            $consSrv[$x['d']][$x['o']] = 1; $consServ[$sv][$x['o']] = 1; $prov[$sv][$x['d']] = 1;
+            foreach (['o', 'd'] as $k) if (!str_starts_with($x[$k], 's')) { $ip = substr($x[$k], 3); $ext[$ip] = 1; $redes[self::red($ip)] = 1; }
+            $po = $info[$x['o']]['prod'] ?? null; $pd = $info[$x['d']]['prod'] ?? null;
+            if ($po !== null && $pd !== null && (bool) $po !== (bool) $pd) $cruces[] = $x;
+            $dias = (int) floor(($hoy - strtotime(substr($x['primera'], 0, 10))) / 86400);
+            if ($dias >= 0 && $dias < 30) $nuevas[29 - $dias]++;
+        }
+        $top = function (array $m, int $n) { uasort($m, fn($a, $b) => count($b) <=> count($a)); return array_slice($m, 0, $n, true); };
+        $srvTop = $top($consSrv, 10); $servTop = $top($consServ, 10);
+        $conExt = count(array_filter($fl, fn($x) => !str_starts_with($x['o'], 's') || !str_starts_with($x['d'], 's')));
+
+        // Cadena de consumo: 3 columnas; servicios y servidores fuera del top se juntan en «Otros»
+        $SV = array_keys($top($consServ, 7)); $DS = array_keys($top($consSrv, 9));
+        $nodos = []; $ligas = [];
+        $nodo = function (string $id, string $l, int $col, string $c, ?string $h = null) use (&$nodos) { $nodos[$id] ??= ['id' => $id, 'l' => $l, 'col' => $col, 'c' => $c] + ($h ? ['h' => $h] : []); };
+        $liga = function (string $a, string $b) use (&$ligas) { $k = "$a>$b"; $ligas[$k] ??= ['s' => $a, 't' => $b, 'v' => 0]; $ligas[$k]['v']++; };
+        foreach ($fl as $x) {
+            $f = $fn[$x['o']]; $sv = self::servicioCorto($x['servicio']);
+            $a = "f:$f"; $nodo($a, self::TIPOS[$f][0], 0, self::TIPOS[$f][1]);
+            $b = in_array($sv, $SV, true) ? "v:$sv" : 'v:_'; $nodo($b, $b === 'v:_' ? 'Otros servicios' : $sv, 1, 'var(--sg-tinta2)');
+            if (in_array($x['d'], $DS, true)) { $fd = $fn[$x['d']]; $c = "d:{$x['d']}"; $nodo($c, $nom[$x['d']], 2, self::TIPOS[$fd][1], str_starts_with($x['d'], 's') ? '/dependencias/servidor?id=' . (int) substr($x['d'], 1) : null); }
+            else { $c = 'd:_'; $nodo($c, 'Otros destinos', 2, 'var(--sg-neutro)'); }
+            $liga($a, $b); $liga($b, $c);
+        }
+        $masDep = array_key_first($srvTop);
+        return [
+            'nuevas' => $nuevas, 'servicios' => count(array_filter(array_keys($consServ), fn($k) => !str_starts_with($k, 'puerto '))), 'sinNombre' => count(array_filter(array_keys($consServ), fn($k) => str_starts_with($k, 'puerto '))), 'ext' => count($ext), 'redes' => count($redes), 'conExt' => $conExt, 'cruces' => $cruces,
+            'masDep' => $masDep ? ['id' => $masDep, 'l' => $nom[$masDep], 'n' => count($srvTop[$masDep])] : null,
+            'servTop' => array_map(fn($k, $v) => ['label' => $k, 'value' => count($v), 'nota' => count($prov[$k]) . ' servidor(es) lo atienden'], array_keys($servTop), $servTop),
+            'srvTop' => array_map(fn($k, $v) => ['label' => $nom[$k], 'value' => count($v), 'c' => $fn[$k], 'h' => str_starts_with($k, 's') ? '/dependencias/servidor?id=' . (int) substr($k, 1) : null], array_keys($srvTop), $srvTop),
+            'cadena' => ['nodos' => array_values($nodos), 'ligas' => array_values($ligas)],
+        ];
+    }
+
+    /** Moño de impacto de un servidor: quién lo consume → por qué servicio entra → él → por qué servicio sale → de quién depende */
+    public static function mono(int $cuenta, int $sid, array $imp, string $host): array
+    {
+        $fn = self::funciones($cuenta, array_merge($imp['dependen'], $imp['depende']));
+        $yo = "s$sid"; $nodos = [$yo => ['id' => $yo, 'l' => $host, 'col' => 2, 'c' => 'var(--sg-tinta)']]; $ligas = [];
+        $liga = function (string $a, string $b) use (&$ligas) { $k = "$a>$b"; $ligas[$k] ??= ['s' => $a, 't' => $b, 'v' => 0]; $ligas[$k]['v']++; };
+        $agrupa = function (array $ls, string $lado, int $max) { $c = []; foreach ($ls as $x) $c[$x[$lado]] = ($c[$x[$lado]] ?? 0) + 1; arsort($c); return array_slice(array_keys($c), 0, $max); };
+        $punto = function (array $x, string $lado, int $col, array $top) use (&$nodos, $fn) {
+            $id = $x[$lado];
+            if (!in_array($id, $top, true)) { $k = $col === 0 ? 'o:_' : 'd:_'; $nodos[$k] ??= ['id' => $k, 'l' => $col === 0 ? 'Otros orígenes' : 'Otros destinos', 'col' => $col, 'c' => 'var(--sg-neutro)']; return $k; }
+            $nodos[$id] ??= ['id' => $id, 'l' => $x[$lado . '_nombre'], 'col' => $col, 'c' => self::TIPOS[$fn[$id] ?? 'ext'][1]] + (str_starts_with($id, 's') ? ['h' => '/dependencias/servidor?id=' . (int) substr($id, 1)] : []);
+            return $id;
+        };
+        $tO = $agrupa($imp['dependen'], 'o', 12); $tD = $agrupa($imp['depende'], 'd', 12);
+        foreach ($imp['dependen'] as $x) { $sv = 'e:' . self::servicioCorto($x['servicio']); $nodos[$sv] ??= ['id' => $sv, 'l' => substr($sv, 2) . ' · ' . $x['puerto'], 'col' => 1, 'c' => 'var(--sg-tinta2)']; $liga($punto($x, 'o', 0, $tO), $sv); $liga($sv, $yo); }
+        foreach ($imp['depende'] as $x) { $sv = 's:' . self::servicioCorto($x['servicio']); $nodos[$sv] ??= ['id' => $sv, 'l' => substr($sv, 2), 'col' => 3, 'c' => 'var(--sg-tinta2)']; $liga($yo, $sv); $liga($sv, $punto($x, 'd', 4, $tD)); }
+        return ['nodos' => array_values($nodos), 'ligas' => array_values($ligas)];
     }
 
     /** Impacto de un servidor: de qué depende (sale) y quién depende de él (entra), por servicio */

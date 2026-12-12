@@ -1,8 +1,7 @@
 <?php
 /* Mapa de comunicación (lo usan el mapa general y el de un servidor). Antes del require: $g (grafo), $alto (CSS) */
 // Color de cada servidor = su función (lo que corre según Software descubierto). Categóricos en orden fijo; lo de fuera del inventario en gris
-$tiposDep = ['abap' => ['SAP ABAP', 'var(--sg-1)'], 'java' => ['SAP Java', 'var(--sg-2)'], 'bd' => ['Base de datos', 'var(--sg-3)'], 'web' => ['Web y aplicaciones', 'var(--sg-4)'],
-             'arch' => ['Archivos (NFS / SMB)', 'var(--sg-5)'], 'otro' => ['Otro o sin descubrir', 'var(--sg-tinta2)'], 'srv' => ['Servidor', 'var(--sg-1)'], 'ext' => ['Fuera del inventario', 'var(--sg-neutro)']];
+$tiposDep = \App\Services\Dependencias::TIPOS;
 $estDep = [
   'cve' => ['crit' => ['Con avisos críticos', 'var(--sg-crit)'], 'imp' => ['Con importantes', 'var(--sg-serio)'], 'mod' => ['Solo moderados o bajos', 'var(--sg-warn)'],
             'ok' => ['Sin avisos pendientes', 'var(--sg-ok)'], '_' => ['Sin escanear', 'var(--sg-neutro)']],
