@@ -115,6 +115,19 @@ class InventarioController extends Controller
             'sinDatoCluster' => (int) DB::val('SELECT COUNT(*) FROM servidores WHERE cuenta_id = ? AND cluster_info IS NULL AND ultima_recoleccion IS NOT NULL', [$id])]);
     }
 
+    /** Sugerencias para el centro de comando (Ctrl+K): hasta 8 servidores de la cuenta actual. Solo lectura. */
+    public function sugerir(): void
+    {
+        $q = trim((string) $this->input('q', ''));
+        if (mb_strlen($q) < 2) $this->json([]);
+        $l = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q) . '%';
+        $filas = DB::all("SELECT id, hostname, ip_acceso, sitio, ambiente, aplicativo, so, estado FROM servidores
+            WHERE cuenta_id = ?1 AND (hostname LIKE ?2 ESCAPE '\\' OR ip_acceso LIKE ?2 ESCAPE '\\' OR ips LIKE ?2 ESCAPE '\\' OR fqdn LIKE ?2 ESCAPE '\\' OR aplicativo LIKE ?2 ESCAPE '\\' OR uuid LIKE ?2 ESCAPE '\\')
+            ORDER BY (estado = 'activo') DESC, (hostname LIKE ?3) DESC, hostname LIMIT 8", [Cuenta::id(), $l, $q . '%']);
+        $this->json(array_map(fn($f) => ['id' => (int) $f['id'], 'h' => $f['hostname'], 'ip' => $f['ip_acceso'], 'si' => $f['sitio'], 'am' => $f['ambiente'],
+            'ap' => $f['aplicativo'], 'so' => $f['so'], 'ac' => $f['estado'] === 'activo'], $filas));
+    }
+
     public function ver(): void
     {
         $id = Cuenta::id();

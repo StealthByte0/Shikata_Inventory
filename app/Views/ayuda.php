@@ -2,7 +2,7 @@
 <div class="row g-3">
 <div class="col-lg-3 d-none d-lg-block"><div class="atl-card p-3 atl-manual-toc position-sticky" style="top:80px">
   <b class="small text-uppercase text-body-secondary">Contenido</b>
-  <a href="#que">Qué hace Shikata</a><a href="#pasos">Primeros pasos</a><a href="#bastion">Bastión: alias o manual</a><a href="#credenciales">Credenciales</a>
+  <a href="#que">Qué hace Shikata</a><a href="#pasos">Primeros pasos</a><a href="#menu">Menú lateral</a><a href="#comando">Centro de comando (Ctrl+K)</a><a href="#bastion">Bastión: alias o manual</a><a href="#credenciales">Credenciales</a>
   <a href="#uuid">Cómo se arma cada servidor</a><a href="#editar">Editar y fijar datos</a><a href="#sinacceso">Sin acceso</a><a href="#clasificar">Appliances, templates y no administradas</a>
   <a href="#gcp">Google Cloud: conexión</a><a href="#gcpscan">Google Cloud: escaneo por IAP</a><a href="#gcpvms">VMs en GCP</a><a href="#centro">Centro de reportes</a><a href="#reportes">Reportes Excel</a><a href="#grupos">Grupos de aplicación</a><a href="#alcance">Alcance: dónde correr</a><a href="#vigilancia">Vigilancia de cambios</a><a href="#campanita">Notificaciones</a><a href="#csd">Cumplimiento CSD</a><a href="#tablero">Tablero y gráficas</a><a href="#mapa">Mapa de relaciones</a><a href="#estandares">Estándares CSD / CIS</a><a href="#openscap">OpenSCAP</a><a href="#cis">Aplicar CIS</a><a href="#cve">Vulnerabilidades (CVE)</a><a href="#accesos">Cuentas y sudo</a><a href="#sudoauditor">sudo-auditor</a><a href="#postcuantico">Preparación postcuántica</a><a href="#respaldos">Respaldos cifrados</a><a href="#firmas">Firma de reportes</a><a href="#descubrimiento">Software descubierto</a><a href="#dependencias">Dependencias de aplicaciones</a><a href="#salud">Healthcheck</a><a href="#programaciones">Programaciones</a><a href="#ambientes">Ambientes</a>
   <a href="#errores">Errores comunes</a><a href="#roles">Cuentas y roles</a>
@@ -27,6 +27,24 @@
 <?= $paso(5, 'Credencial SSH', 'Conexiones → Agregar credencial: usuario + contraseña, o usuario + llave (+ passphrase), sudo y el mismo bastión.') ?>
 <?= $paso(6, 'Recolección', 'Empieza chico: en <b>Sin acceso</b> marca unas cuantas VMs y pulsa Recolectar. Si sale bien, lanza la recolección completa.') ?>
 <p class="small text-body-secondary"><i class="bi bi-magic me-1"></i>La barra «Paso N de 6» arriba de cada pantalla te dice siempre cuál sigue. El botón <i class="bi bi-question-circle"></i> del encabezado te da el recorrido de la pantalla donde estás.</p>
+
+<h5 id="menu"><i class="bi bi-layout-sidebar me-2"></i>Menú lateral</h5>
+<ul class="small">
+<li><b>Buscador:</b> escribe parte del nombre (sin importar acentos) y el menú deja solo lo que coincide, con la parte encontrada resaltada. <kbd>Alt</kbd>+<kbd>M</kbd> lo enfoca desde cualquier pantalla, <kbd>Enter</kbd> abre la primera coincidencia, <kbd>↓</kbd> pasa a la lista y <kbd>Esc</kbd> limpia.</li>
+<li><b>Secciones plegables:</b> clic en el nombre de la sección (Inventario, Seguridad…) para plegarla o desplegarla; Shikata recuerda en este navegador cuáles dejaste cerradas. La sección de la pantalla actual siempre queda abierta y marcada con un punto. El botón <i class="bi bi-arrows-collapse"></i> del pie pliega o despliega todas.</li>
+<li><b>Contadores:</b> junto a algunas opciones sale un número que se actualiza cada 2 minutos: servidores activos, cambios de VMware/GCP en las últimas 24 h (ámbar), servidores con avisos críticos de CVE (rojo) y trabajos en curso en Barridos y recolección (verde con pulso). Si no hay nada, no sale.</li>
+<li><b>Pie:</b> la cuenta en la que trabajas y cuántos servidores activos tiene.</li>
+</ul>
+
+<h5 id="comando"><i class="bi bi-command me-2"></i>Centro de comando (Ctrl+K)</h5>
+<ul class="small">
+<li><b>Abrirlo:</b> <kbd>Ctrl</kbd>+<kbd>K</kbd> (<kbd>⌘</kbd>+<kbd>K</kbd> en Mac), la tecla <kbd>/</kbd> o un clic en el buscador de la barra superior.</li>
+<li><b>Servidores:</b> escribe al menos 2 letras de un hostname, una IP, un FQDN, un UUID o un aplicativo y salen hasta 8 servidores de la cuenta actual (primero los activos), con su IP y sistema. <kbd>Enter</kbd> abre la ficha; <kbd>Ctrl</kbd>+<kbd>Enter</kbd>, en otra pestaña. La última opción, «Ver todos los resultados en Servidores», abre la lista filtrada como el buscador de antes.</li>
+<li><b>Ir a:</b> cualquier pantalla del menú que puedas ver con tu rol.</li>
+<li><b>Acciones:</b> cambiar el tema, la cuenta o el idioma, abrir el recorrido guiado de la pantalla o tu perfil.</li>
+<li><b>Visitados hace poco:</b> con el cuadro vacío salen las últimas 6 pantallas que abriste en este navegador.</li>
+<li>Solo consulta: no cambia nada en los servidores. Muévete con <kbd>↑</kbd> <kbd>↓</kbd> y cierra con <kbd>Esc</kbd>.</li>
+</ul>
 
 <h5 id="bastion"><i class="bi bi-signpost me-2"></i>Bastión: alias o manual</h5>
 <ul><li><b>Alias</b>: si en la máquina donde corre Shikata ya entras con <code>ssh nombre</code> (definido en <code>~/.ssh/config</code>, con sus saltos y llaves), pon solo ese <i>nombre</i>. Shikata no puede contestar preguntas, así que la llave no debe pedir passphrase al vuelo: deja una sesión abierta (<code>ssh nombre</code>) o usa ssh-agent.</li>

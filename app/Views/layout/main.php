@@ -56,16 +56,40 @@ $menu = [
         ['/admin/integridad', 'Integridad de registros', 'patch-check', 'admin'],
     ],
 ];
+// Menú lateral: ícono y color por sección
+$grupoMeta = ['Inventario' => ['hdd-stack', '#3b82f6'], 'Descubrimiento' => ['radar', '#06b6d4'], 'Salud' => ['heart-pulse', '#22c55e'],
+    'Automatización' => ['lightning-charge', '#a855f7'], 'Seguridad' => ['shield-lock', '#ef4444'], 'Reportes' => ['bar-chart-line', '#f59e0b'],
+    'Ayuda' => ['life-preserver', '#14b8a6'], 'Administración' => ['gear', '#94a3b8']];
 $cuentas = App\Core\Cuenta::disponibles();
 $cta = App\Core\Cuenta::actual();
 $asis = App\Services\Asistente::siguiente();
 // activo = el prefijo más largo que coincide
 $mejor = ''; $grupoActivo = '';
-foreach ($menu as $g => $items) foreach ($items as [$r]) {
+$icoActivo = 'grid';
+foreach ($menu as $g => $items) foreach ($items as [$r, , $ico]) {
     $ok = $r === '/' ? $ruta === '/' : ($ruta === $r || str_starts_with($ruta, $r . '/'));
-    if ($ok && strlen($r) > strlen($mejor)) { $mejor = $r; $grupoActivo = $g; }
+    if ($ok && strlen($r) > strlen($mejor)) { $mejor = $r; $grupoActivo = $g; $icoActivo = $ico; }
 }
 $tot = $cta ? App\Core\Database::val("SELECT COUNT(*) FROM servidores WHERE cuenta_id = ? AND estado = 'activo'", [$cta['id']]) : 0;
+// Contadores vivos del menú (consultas baratas, guardadas 2 min en la sesión)
+$menuCnt = [];
+if ($cta) {
+    $mc = $_SESSION['menu_cnt'] ?? null;
+    if (!$mc || $mc['cta'] !== $cta['id'] || $mc['t'] < time() - 120) {
+        $q = fn($sql) => (int) (App\Core\Database::val($sql, [$cta['id']]) ?? 0);
+        $mc = ['cta' => $cta['id'], 't' => time(), 'n' => []];
+        try {
+            $mc['n']['/servidores'] = [(int) $tot, 'n'];
+            $mc['n']['/cambios'] = [$q("SELECT (SELECT COUNT(*) FROM cambios_vmware WHERE cuenta_id = ?1 AND fecha >= datetime('now','localtime','-1 day'))
+                + (SELECT COUNT(*) FROM cambios_gcp WHERE cuenta_id = ?1 AND fecha >= datetime('now','localtime','-1 day'))"), 'warn', 'Cambios en las últimas 24 h'];
+            $mc['n']['/cve'] = [$q("SELECT COUNT(*) FROM cve_escaneos WHERE id IN (SELECT MAX(id) FROM cve_escaneos WHERE cuenta_id = ? AND estado = 'ok' GROUP BY servidor_id) AND criticos > 0"),
+                'crit', 'Servidores con avisos críticos'];
+            $mc['n']['/corridas'] = [$q("SELECT COUNT(*) FROM corridas WHERE cuenta_id = ? AND estado IN ('en_cola','corriendo')"), 'vivo', 'Trabajos en curso'];
+        } catch (\Throwable $e) {}
+        $_SESSION['menu_cnt'] = $mc;
+    }
+    $menuCnt = array_filter($mc['n'], fn($x) => $x[0] > 0);
+}
 $v = fn($f) => '?v=' . @filemtime(BASE_PATH . '/public' . $f);
 ?><!doctype html>
 <html lang="<?= App\Core\I18n::idioma() ?>">
@@ -87,6 +111,8 @@ $v = fn($f) => '?v=' . @filemtime(BASE_PATH . '/public' . $f);
 <link rel="stylesheet" href="/assets/shikata-empresarial.css<?= $v('/assets/shikata-empresarial.css') ?>">
 <link rel="stylesheet" href="/assets/atalaya-tour.css<?= $v('/assets/atalaya-tour.css') ?>">
 <link rel="stylesheet" href="/assets/shikata-graficas.css<?= $v('/assets/shikata-graficas.css') ?>">
+<link rel="stylesheet" href="/assets/shikata-menu.css<?= $v('/assets/shikata-menu.css') ?>">
+<link rel="stylesheet" href="/assets/shikata-ui.css<?= $v('/assets/shikata-ui.css') ?>">
 </head>
 <body class="layout-fixed sidebar-expand-lg sidebar-open bg-body-tertiary atl">
 <div class="app-wrapper">
@@ -113,8 +139,8 @@ $v = fn($f) => '?v=' . @filemtime(BASE_PATH . '/public' . $f);
       <a id="atlCorridaPill" class="atl-corrida-pill d-none ms-3" href="/corridas"></a>
       <form class="atl-buscar ms-3 d-none d-md-flex" action="/servidores" role="search">
         <i class="bi bi-search"></i>
-        <input class="form-control" name="q" placeholder="Buscar servidor, IP, UUID o aplicativo…" value="<?= e($_GET['q'] ?? '') ?>" autocomplete="off">
-        <kbd>/</kbd>
+        <input class="form-control" name="q" placeholder="Buscar servidor, IP, UUID o aplicativo…" value="<?= e($_GET['q'] ?? '') ?>" autocomplete="off" data-cmd>
+        <kbd class="atl-kbd-k">Ctrl K</kbd>
       </form>
       <ul class="navbar-nav ms-auto align-items-center">
         <?php $lng = App\Core\I18n::idioma(); $aqui = $_SERVER['REQUEST_URI'] ?? '/'; ?>
@@ -190,33 +216,51 @@ $v = fn($f) => '?v=' . @filemtime(BASE_PATH . '/public' . $f);
       </a>
     </div>
     <div class="sidebar-wrapper">
-      <nav class="mt-2" aria-label="Menú principal">
+      <div class="mn-buscar" role="search">
+        <i class="bi bi-search"></i>
+        <input type="search" id="mnBuscar" placeholder="Buscar en el menú" aria-label="Buscar en el menú" title="Alt + M" autocomplete="off">
+      </div>
+      <nav class="mt-1" aria-label="Menú principal">
         <ul class="nav sidebar-menu flex-column" data-lte-toggle="treeview" data-accordion="false" id="navigation">
           <?php foreach ($menu as $grupo => $items):
             $vis = array_filter($items, fn($i) => puede($i[3]));
-            if (!$vis) continue; ?>
-            <li class="nav-header"><?= e($grupo) ?></li>
-            <?php foreach ($vis as [$r, $txt, $ico]): ?>
-              <li class="nav-item"><a href="<?= $r ?>" class="nav-link <?= $r === $mejor ? 'active' : '' ?>" title="<?= e($txt) ?>"><i class="nav-icon bi bi-<?= $ico ?>"></i><p><?= e($txt) ?></p></a></li>
+            if (!$vis) continue;
+            [$gIco, $gCol] = $grupoMeta[$grupo] ?? ['folder', '#94a3b8'];
+            $gk = substr(md5($grupo), 0, 8); ?>
+            <li class="nav-header mn-grp<?= $grupo === $grupoActivo ? ' mn-act' : '' ?>" data-g="<?= $gk ?>" style="--g:<?= $gCol ?>">
+              <button type="button" class="mn-grp-b" aria-expanded="true"><i class="bi bi-<?= $gIco ?> mn-grp-i"></i><span><?= e($grupo) ?></span><b class="mn-grp-n"><?= count($vis) ?></b><i class="bi bi-chevron-down mn-grp-c"></i></button>
+            </li>
+            <?php foreach ($vis as [$r, $txt, $ico]): $cn = $menuCnt[$r] ?? null; ?>
+              <li class="nav-item mn-it" data-g="<?= $gk ?>" style="--g:<?= $gCol ?>"><a href="<?= $r ?>" class="nav-link <?= $r === $mejor ? 'active' : '' ?>" title="<?= e($txt) ?>"<?= $r === $mejor ? ' aria-current="page"' : '' ?>><i class="nav-icon bi bi-<?= $ico ?>"></i><p><?= e($txt) ?></p><?php if ($cn): ?><span class="mn-cnt mn-<?= $cn[1] ?>"<?= isset($cn[2]) ? ' title="' . e($cn[2]) . '"' : '' ?>><?= $cn[1] === 'vivo' ? '<i></i>' : '' ?><?= number_format($cn[0]) ?></span><?php endif ?></a></li>
             <?php endforeach ?>
           <?php endforeach ?>
+          <li class="mn-nada" hidden><i class="bi bi-emoji-neutral"></i> Nada coincide</li>
         </ul>
       </nav>
     </div>
+    <?php if ($cta): ?>
+    <div class="mn-pie">
+      <span class="mn-pie-ico"><?php if (!empty($cta['logo'])): ?><img src="<?= e($cta['logo']) ?>" alt=""><?php else: ?><i class="bi bi-buildings"></i><?php endif ?></span>
+      <span class="mn-pie-t"><b><?= e($cta['nombre']) ?></b><small><i class="atl-enlinea"></i> <?= number_format($tot) ?> <span>servidores activos</span></small></span>
+      <button type="button" class="mn-pie-b" id="mnPlegar" title="Plegar o desplegar todas las secciones" aria-label="Plegar o desplegar todas las secciones"><i class="bi bi-arrows-collapse"></i></button>
+    </div>
+    <?php endif ?>
   </aside>
 
   <main class="app-main">
     <div class="app-content-header">
       <div class="container-fluid">
-        <div class="row align-items-center">
-          <div class="col-sm-7"><h1 class="mb-0 atl-titulo"><?= e($titulo ?? '') ?></h1></div>
-          <div class="col-sm-5">
-            <ol class="breadcrumb float-sm-end mb-0">
+        <div class="atl-ph" style="--g:<?= e(($grupoMeta[$grupoActivo] ?? [null, '#64748b'])[1]) ?>">
+          <span class="atl-ph-i" aria-hidden="true"><i class="bi bi-<?= e($ruta === '/' ? 'speedometer2' : $icoActivo) ?>"></i></span>
+          <div class="atl-ph-t">
+            <ol class="breadcrumb mb-0">
               <li class="breadcrumb-item"><a href="/"><i class="bi bi-house-door"></i> Shikata</a></li>
               <?php if ($grupoActivo && $ruta !== '/'): ?><li class="breadcrumb-item"><?= e($grupoActivo) ?></li><?php endif ?>
-              <?php if ($ruta !== '/'): ?><li class="breadcrumb-item active"><?= e($titulo ?? '') ?></li><?php endif ?>
+              <?php if ($ruta !== '/'): ?><li class="breadcrumb-item active" aria-current="page"><?= e($titulo ?? '') ?></li><?php endif ?>
             </ol>
+            <h1 class="mb-0 atl-titulo"><?= e($titulo ?? '') ?></h1>
           </div>
+          <span class="atl-ph-f d-none d-xl-inline"><i class="bi bi-calendar3 me-1"></i><?= date('d/m/Y') ?></span>
         </div>
       </div>
     </div>
@@ -241,9 +285,17 @@ $v = fn($f) => '?v=' . @filemtime(BASE_PATH . '/public' . $f);
     </div>
   </main>
 
+  <template id="cmdTxt">
+    <span data-k="ph">Busca un servidor, una IP, un aplicativo o una pantalla…</span>
+    <span data-k="srv">Servidores</span><span data-k="ir">Ir a</span><span data-k="acc">Acciones</span><span data-k="rec">Visitados hace poco</span>
+    <span data-k="todos">Ver todos los resultados en Servidores</span><span data-k="nada">Nada coincide. Prueba con parte del nombre o de la IP.</span>
+    <span data-k="buscando">Buscando…</span><span data-k="inactivo">inactivo</span>
+    <span data-k="tema">Tema</span><span data-k="cuenta">Cambiar a la cuenta</span><span data-k="idioma">Idioma</span><span data-k="tour">Recorrido guiado de esta pantalla</span><span data-k="perfil">Mi perfil y contraseña</span>
+    <span data-k="nav">navegar</span><span data-k="abrir">abrir</span><span data-k="cerrar">cerrar</span><span data-k="titulo">Centro de comando</span>
+  </template>
   <footer class="app-footer atl-footer">
     <div class="float-end d-none d-sm-inline"><?= e($cta['nombre'] ?? '') ?></div>
-    <strong>Shikata</strong> · inventario descubierto desde VMware y el sistema operativo
+    <strong>Shikata</strong> · inventario descubierto desde VMware y el sistema operativo <span class="atl-pie-k d-none d-lg-inline">· <kbd>Ctrl</kbd> <kbd>K</kbd> centro de comando</span>
     <span class="atl-autor">· by <?= autor_html() ?></span>
   </footer>
 </div>
@@ -257,6 +309,8 @@ $v = fn($f) => '?v=' . @filemtime(BASE_PATH . '/public' . $f);
 <div id="shkAlcTxt" hidden><span data-k="donde">Dónde corre</span><span data-k="todos">Todos</span><span data-k="VMware">VMware</span><span data-k="fisicos">Físicos</span><span data-k="GCP">GCP</span><span data-k="otra">Otra virtual</span><span data-k="sindato">Sin dato</span><span data-k="datacenter">Datacenter</span><span data-k="sitio">Sitio</span><span data-k="ambgcp">Ambiente GCP</span><span data-k="proyecto">Proyecto de GCP</span><span data-k="proyectos">Todos los proyectos</span><span data-k="ambiente">Ambiente</span><span data-k="enalcance">servidor(es) en el alcance</span><span data-k="marcar">Marcar los del alcance</span><span data-k="limpiar">Quitar filtro</span><span data-k="ayuda">Elige dónde correr: VMware por datacenter, físicos o GCP</span><span data-k="cargando">Cargando alcance…</span><span data-k="desmarcados">marcas quitadas al cambiar el alcance</span></div>
 <script src="/assets/shikata-alcance.js<?= $v('/assets/shikata-alcance.js') ?>"></script>
 <script src="/assets/atalaya.js<?= $v('/assets/atalaya.js') ?>"></script>
+<script src="/assets/shikata-menu.js<?= $v('/assets/shikata-menu.js') ?>"></script>
+<script src="/assets/shikata-comando.js<?= $v('/assets/shikata-comando.js') ?>"></script>
 <script>window.ATL_TOUR_USUARIO = <?= json_encode((string) ($yo['id'] ?? '0')) ?>;</script>
 <script src="/assets/shikata-graficas.js<?= $v('/assets/shikata-graficas.js') ?>"></script>
 <script src="/assets/atalaya-progreso.js<?= $v('/assets/atalaya-progreso.js') ?>"></script>
