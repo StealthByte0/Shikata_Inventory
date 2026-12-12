@@ -8,10 +8,14 @@ namespace App\Services;
  *   $x->hoja('Servidores', ['Servidor', 'RAM (GB)'], [['vhcomp2p03', 31.1], …], ['RAM (GB)' => 'num1']);
  *   $x->descargar('archivo.xlsx');
  * Tipos de columna: 'num' (entero), 'num1' (1 decimal), 'texto' (forzar texto: IPs, uuid…). Sin tipo: número si es numérico, si no texto.
+ * Además: 'pct' (porcentaje 0–100 con escala de color rojo→ámbar→verde) y 'barra' (entero con barra de datos).
+ * Una celda puede ser ['t' => texto, 'c' => success|warning|danger|info|primary|secondary|dark] para pintarla como «badge».
+ * hoja(..., ['tab' => 'C81E2D']) colorea la pestaña. portada() y indice() arman la carátula y un índice con ligas.
  */
 class Xlsx
 {
     private array $hojas = [];
+    private const BADGE = ['success' => 7, 'warning' => 8, 'danger' => 9, 'info' => 10, 'primary' => 11, 'secondary' => 12, 'dark' => 13, 'serio' => 8];
 
     public function __construct(private string $titulo = 'Shikata') {}
 
@@ -22,10 +26,24 @@ class Xlsx
         return $this;
     }
 
-    public function hoja(string $nombre, array $encabezados, iterable $filas, array $tipos = []): self
+    public function hoja(string $nombre, array $encabezados, iterable $filas, array $tipos = [], array $opc = []): self
     {
         $f = []; foreach ($filas as $r) $f[] = array_values($r);
-        $this->hojas[] = ['nombre' => $nombre, 'resumen' => null, 'enc' => $encabezados, 'filas' => $f, 'tipos' => $tipos];
+        $this->hojas[] = ['nombre' => $nombre, 'resumen' => null, 'enc' => $encabezados, 'filas' => $f, 'tipos' => $tipos, 'tab' => $opc['tab'] ?? null];
+        return $this;
+    }
+
+    /** Carátula: título grande, subtítulo, líneas de contexto y tarjetas [etiqueta, valor, color] */
+    public function portada(string $nombre, string $titulo, string $subtitulo, array $lineas, array $kpis, ?string $tab = 'C81E2D'): self
+    {
+        $this->hojas[] = ['nombre' => $nombre, 'portada' => compact('titulo', 'subtitulo', 'lineas', 'kpis'), 'resumen' => null, 'enc' => [], 'filas' => [], 'tipos' => [], 'tab' => $tab];
+        return $this;
+    }
+
+    /** Índice: [[nombre de la hoja, descripción, registros?], …]; cada nombre es una liga a su hoja */
+    public function indice(string $nombre, array $items, ?string $tab = '1F3864'): self
+    {
+        $this->hojas[] = ['nombre' => $nombre, 'indice' => $items, 'resumen' => null, 'enc' => [], 'filas' => [], 'tipos' => [], 'tab' => $tab];
         return $this;
     }
 
@@ -42,7 +60,10 @@ class Xlsx
 
     private function celda(string $ref, mixed $v, ?string $tipo, int $estilo = 0): string
     {
+        if (is_array($v)) { $estilo = self::BADGE[$v['c'] ?? ''] ?? $estilo; $v = $v['t'] ?? ''; $tipo = 'texto'; }
         if ($v === null || $v === '') return '';
+        if ($tipo === 'pct' && is_numeric($v)) return "<c r=\"$ref\" s=\"6\"><v>" . round((float) $v, 1) . '</v></c>';
+        if ($tipo === 'barra') $tipo = 'num';
         $s = $estilo ? " s=\"$estilo\"" : '';
         if ($tipo !== 'texto' && (is_int($v) || is_float($v) || (is_string($v) && preg_match('/^-?(0|[1-9]\d{0,14})(\.\d+)?$/', $v)))) {
             $st = $tipo === 'num1' ? ' s="3"' : ($estilo ? $s : '');
@@ -51,10 +72,13 @@ class Xlsx
         return "<c r=\"$ref\" t=\"inlineStr\"$s><is><t xml:space=\"preserve\">" . self::x((string) $v) . '</t></is></c>';
     }
 
-    private function xmlHoja(array $h): string
+    private function xmlHoja(array $h, array $nombres = []): string
     {
+        if (isset($h['portada'])) return $this->xmlPortada($h);
+        if (isset($h['indice'])) return $this->xmlIndice($h, $nombres);
         $filasXml = []; $anchos = [];
         $medir = function (int $c, mixed $v) use (&$anchos) {
+            if (is_array($v)) $v = $v['t'] ?? '';
             $l = max(array_map(fn($x) => mb_strlen($x), explode("\n", (string) $v)) ?: [0]);
             $anchos[$c] = min(60, max($anchos[$c] ?? 8, $l + 2));
         };
@@ -82,9 +106,63 @@ class Xlsx
         $ultima = $h['enc'] ? self::col(count($h['enc']) - 1) : 'B';
         $congelar = $h['enc'] && $h['resumen'] === null ? '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' : '<sheetViews><sheetView workbookViewId="0"/></sheetViews>';
         $filtro = $h['enc'] ? '<autoFilter ref="A' . $inicioTabla . ':' . $ultima . max($inicioTabla, $r) . '"/>' : '';
+        // % con escala de color y conteos con barra de datos
+        $cond = ''; $prio = 1;
+        if ($h['enc'] && $r > $inicioTabla) foreach ($h['enc'] as $c => $t) {
+            $tp = $h['tipos'][$t] ?? null; if (!in_array($tp, ['pct', 'barra'], true)) continue;
+            $rango = self::col($c) . ($inicioTabla + 1) . ':' . self::col($c) . $r;
+            $cond .= "<conditionalFormatting sqref=\"$rango\"><cfRule type=\"" . ($tp === 'pct' ? 'colorScale' : 'dataBar') . "\" priority=\"" . $prio++ . '">'
+                . ($tp === 'pct'
+                    ? '<colorScale><cfvo type="num" val="60"/><cfvo type="num" val="80"/><cfvo type="num" val="95"/><color rgb="FFF8696B"/><color rgb="FFFFD966"/><color rgb="FF63BE7B"/></colorScale>'
+                    : '<dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF5B9BD5"/></dataBar>')
+                . '</cfRule></conditionalFormatting>';
+        }
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' . "\n"
             . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-            . $congelar . '<sheetFormatPr defaultRowHeight="15"/>' . ($cols ? "<cols>$cols</cols>" : '') . '<sheetData>' . implode('', $filasXml) . '</sheetData>' . $filtro . '</worksheet>';
+            . self::tab($h) . $congelar . '<sheetFormatPr defaultRowHeight="15"/>' . ($cols ? "<cols>$cols</cols>" : '') . '<sheetData>' . implode('', $filasXml) . '</sheetData>' . $filtro . $cond . '</worksheet>';
+    }
+
+    private static function tab(array $h): string { return !empty($h['tab']) ? '<sheetPr><tabColor rgb="FF' . strtoupper($h['tab']) . '"/></sheetPr>' : ''; }
+
+    private function xmlPortada(array $h): string
+    {
+        $p = $h['portada']; $f = [];
+        $f[] = '<row r="2" ht="36" customHeight="1">' . $this->celda('B2', $p['titulo'], 'texto', 14) . '</row>';
+        $f[] = '<row r="3" ht="20" customHeight="1">' . $this->celda('B3', $p['subtitulo'], 'texto', 15) . '</row>';
+        $r = 5;
+        foreach ($p['lineas'] as $l) { $f[] = "<row r=\"$r\">" . $this->celda("B$r", $l, 'texto', 0) . '</row>'; $r++; }
+        $r++;
+        $f[] = "<row r=\"$r\" ht=\"20\" customHeight=\"1\">" . $this->celda("B$r", 'Indicador', 'texto', 18) . $this->celda("C$r", 'Valor', 'texto', 18) . $this->celda("D$r", 'Detalle', 'texto', 18) . '</row>';
+        foreach ($p['kpis'] as $k) {
+            $r++;
+            $f[] = "<row r=\"$r\" ht=\"22\" customHeight=\"1\">" . $this->celda("B$r", $k[0], 'texto', 5)
+                . $this->celda("C$r", ['t' => (string) $k[1], 'c' => $k[2] ?? 'secondary'], 'texto') . $this->celda("D$r", $k[3] ?? '', 'texto', 0) . '</row>';
+        }
+        $r += 2;
+        $f[] = "<row r=\"$r\">" . $this->celda("B$r", 'Información confidencial · uso interno · generado por Shikata el ' . date('Y-m-d H:i'), 'texto', 15) . '</row>';
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' . "\n"
+            . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            . self::tab($h) . '<sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/>'
+            . '<cols><col min="1" max="1" width="3" customWidth="1"/><col min="2" max="2" width="46" customWidth="1"/><col min="3" max="3" width="22" customWidth="1"/><col min="4" max="4" width="70" customWidth="1"/></cols>'
+            . '<sheetData>' . implode('', $f) . '</sheetData></worksheet>';
+    }
+
+    private function xmlIndice(array $h, array $nombres): string
+    {
+        $f = ['<row r="2" ht="28" customHeight="1">' . $this->celda('B2', 'Índice del reporte', 'texto', 14) . '</row>',
+              '<row r="4" ht="20" customHeight="1">' . $this->celda('B4', 'Hoja', 'texto', 18) . $this->celda('C4', 'Qué contiene', 'texto', 18) . $this->celda('D4', 'Registros', 'texto', 18) . '</row>'];
+        $links = ''; $r = 4;
+        foreach ($h['indice'] as $it) {
+            $r++;
+            $hoja = $nombres[mb_strtolower($it[0])] ?? $it[0];
+            $f[] = "<row r=\"$r\">" . $this->celda("B$r", $hoja, 'texto', 16) . $this->celda("C$r", $it[1] ?? '', 'texto', 0) . $this->celda("D$r", $it[2] ?? null, 'num', 0) . '</row>';
+            $links .= "<hyperlink ref=\"B$r\" location=\"'" . self::x(str_replace("'", "''", $hoja)) . "'!A1\" display=\"" . self::x($hoja) . '"/>';
+        }
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' . "\n"
+            . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            . self::tab($h) . '<sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/>'
+            . '<cols><col min="1" max="1" width="3" customWidth="1"/><col min="2" max="2" width="34" customWidth="1"/><col min="3" max="3" width="90" customWidth="1"/><col min="4" max="4" width="12" customWidth="1"/></cols>'
+            . '<sheetData>' . implode('', $f) . '</sheetData>' . ($links ? "<hyperlinks>$links</hyperlinks>" : '') . '</worksheet>';
     }
 
     public function guardar(string $archivo): void
@@ -92,9 +170,11 @@ class Xlsx
         $z = new \ZipArchive();
         if ($z->open($archivo, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) throw new \RuntimeException('No se pudo crear el Excel.');
         $usados = []; $wb = ''; $rels = ''; $ct = ''; $defs = '';
+        $noms = []; $mapa = [];
+        foreach ($this->hojas as $i => $h) { $noms[$i] = $this->nombreHoja($h['nombre'], $usados); $mapa[mb_strtolower($h['nombre'])] ??= $noms[$i]; }
         foreach ($this->hojas as $i => $h) {
-            $n = $i + 1; $nom = $this->nombreHoja($h['nombre'], $usados);
-            $z->addFromString("xl/worksheets/sheet$n.xml", $this->xmlHoja($h));
+            $n = $i + 1; $nom = $noms[$i];
+            $z->addFromString("xl/worksheets/sheet$n.xml", $this->xmlHoja($h, $mapa));
             $wb .= '<sheet name="' . self::x($nom) . "\" sheetId=\"$n\" r:id=\"rId$n\"/>";
             $rels .= "<Relationship Id=\"rId$n\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet$n.xml\"/>";
             $ct .= "<Override PartName=\"/xl/worksheets/sheet$n.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>";
@@ -118,19 +198,37 @@ class Xlsx
             . "<sheets>$wb</sheets>" . ($defs ? "<definedNames>$defs</definedNames>" : '') . '</workbook>');
         $z->addFromString('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' . $rels
             . '<Relationship Id="rId' . ($n + 1) . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>');
-        // Estilos: 0 normal · 1 encabezado (negritas blancas, fondo azul oscuro, borde) · 2 texto (@) · 3 número 1 decimal · 4 título · 5 etiqueta en negritas
-        $z->addFromString('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-            . '<numFmts count="1"><numFmt numFmtId="164" formatCode="0.0"/></numFmts>'
-            . '<fonts count="4"><font><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font><font><b/><sz val="10"/><name val="Calibri"/></font></fonts>'
-            . '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F3864"/><bgColor indexed="64"/></patternFill></fill></fills>'
-            . '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FF8EA9DB"/></bottom><diagonal/></border></borders>'
-            . '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-            . '<cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
-            . '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>'
+        // Estilos: 0 normal · 1 encabezado · 2 texto (@) · 3 número 1 decimal · 4 título · 5 etiqueta en negritas · 6 porcentaje
+        // 7–13 «badges» (success, warning, danger, info, primary, secondary, dark) · 14 título de portada · 15 subtítulo · 16 liga · 17 número grande · 18 encabezado oscuro
+        $badges = [['D1E7DD', '0F5132'], ['FFECB5', '664D03'], ['F8D7DA', '842029'], ['CFF4FC', '055160'], ['CFE2FF', '084298'], ['E2E3E5', '2B2F32'], ['CED4DA', '212529']];
+        $fonts = '<font><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font><font><b/><sz val="10"/><name val="Calibri"/></font>';
+        foreach ($badges as [, $t]) $fonts .= "<font><b/><sz val=\"10\"/><color rgb=\"FF$t\"/><name val=\"Calibri\"/></font>";                       // 4–10
+        $fonts .= '<font><b/><sz val="22"/><color rgb="FFC81E2D"/><name val="Calibri"/></font>'                                                     // 11 título portada
+            . '<font><i/><sz val="11"/><color rgb="FF6C757D"/><name val="Calibri"/></font>'                                                           // 12 subtítulo
+            . '<font><u/><sz val="10"/><color rgb="FF0563C1"/><name val="Calibri"/></font>'                                                           // 13 liga
+            . '<font><b/><sz val="14"/><color rgb="FF1F3864"/><name val="Calibri"/></font>';                                                           // 14 número grande
+        $fills = '<fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F3864"/><bgColor indexed="64"/></patternFill></fill>';
+        foreach ($badges as [$b]) $fills .= "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FF$b\"/><bgColor indexed=\"64\"/></patternFill></fill>";   // 3–9
+        $fills .= '<fill><patternFill patternType="solid"><fgColor rgb="FF11131A"/><bgColor indexed="64"/></patternFill></fill>';                  // 10 noche
+        $xfs = '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+            . '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>'
             . '<xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
             . '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
             . '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
-            . '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>'
+            . '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>'
+            . '<xf numFmtId="165" fontId="3" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf>';
+        foreach ($badges as $k => $_) $xfs .= '<xf numFmtId="49" fontId="' . (4 + $k) . '" fillId="' . (3 + $k) . '" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>';
+        $xfs .= '<xf numFmtId="0" fontId="11" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>'
+            . '<xf numFmtId="0" fontId="12" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+            . '<xf numFmtId="0" fontId="13" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+            . '<xf numFmtId="0" fontId="14" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+            . '<xf numFmtId="0" fontId="1" fillId="10" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center"/></xf>';
+        $z->addFromString('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            . '<numFmts count="2"><numFmt numFmtId="164" formatCode="0.0"/><numFmt numFmtId="165" formatCode="0.0&quot; %&quot;"/></numFmts>'
+            . '<fonts count="15">' . $fonts . '</fonts><fills count="11">' . $fills . '</fills>'
+            . '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FF8EA9DB"/></bottom><diagonal/></border></borders>'
+            . '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+            . '<cellXfs count="19">' . $xfs . '</cellXfs>'
             . '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>');
         $z->close();
     }

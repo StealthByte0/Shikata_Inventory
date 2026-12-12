@@ -40,6 +40,9 @@ $menu = [
         ['/verificar', 'Verificar documento', 'patch-check', 'consulta'],
         ['/csd/catalogo', 'Catálogo CSD', 'journal-check', 'consulta'],
     ],
+    'Reportes' => [
+        ['/reportes', 'Centro de reportes', 'file-earmark-bar-graph', 'consulta'],
+    ],
     'Ayuda' => [
         ['/ayuda', 'Manual de uso', 'life-preserver', 'consulta'],
     ],

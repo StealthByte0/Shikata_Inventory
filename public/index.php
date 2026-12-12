@@ -102,6 +102,8 @@ $r->post('/conexiones/probar', 'ConexionController@probar');
 $r->post('/conexiones/probar-credencial', 'ConexionController@probarCredencial');
 $r->post('/conexiones/mover', 'ConexionController@mover');
 $r->get('/gcp', 'GcpController@index');
+$r->get('/reportes', 'ReportesController@index');
+$r->get('/reportes/generar', 'ReportesController@generar');
 $r->get('/reportes/descargar', 'ReportesController@descargar');
 $r->get('/gcp/sesion', 'GcpController@sesion');
 $r->post('/gcp/sesion/iniciar', 'GcpController@sesionIniciar');
