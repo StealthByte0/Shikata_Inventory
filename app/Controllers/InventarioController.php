@@ -80,14 +80,14 @@ class InventarioController extends Controller
         $filas = array_values(array_filter($filas, fn($f) => ($fSitio === '' || ($f['sitio_ef'] ?? 'Sin sitio') === $fSitio) && ($fPlat === '' || $f['plataforma'] === $fPlat)));
         if ($this->input('exportar') && $this->input('exportar') !== 'clusters' && $fPlat === 'GCP') {
             $gb = fn($mb) => $mb ? round($mb / 1024, 1) . ' GB' : '';
-            $this->csv('atalaya_servidores_gcp_' . date('Ymd_His') . '.csv', ['Servidor', 'Estado GCP', 'Último parche', 'Nombre de proyecto', 'Nombre de maquina', 'Nombre de maquina interna',
+            $this->csv('shikata_servidores_gcp_' . date('Ymd_His') . '.csv', ['Servidor', 'Estado GCP', 'Último parche', 'Nombre de proyecto', 'Nombre de maquina', 'Nombre de maquina interna',
                 'Sistema operativo', 'Entorno', 'IPs (interfaces y alias)', 'Version De Kernel', 'Memoria RAM', 'Memoria Swap', 'uuid', 'Zona', 'Tipo de máquina', 'Último escaneo'],
                 array_map(fn($s) => [$s['hostname'], $s['gcp']['estado'] ?? '', substr((string) $s['ultimo_parche'], 0, 10), $s['gcp']['proyecto'] ?? '', $s['gcp']['nombre'] ?? '', $s['fqdn'],
                     $s['so'], $s['entorno'] ?: ($s['gcp']['ambiente'] ?? ''), $s['gcp'] ? Gcp::ipsTexto($s['gcp']['nics'], $s['gcp']['ip_primaria']) : $s['ip_acceso'], $s['kernel'],
                     $gb($s['ram_mb']), $s['swap_mb'] !== null ? $gb((int) $s['swap_mb']) ?: '0 GB' : '', $s['uuid'], $s['gcp']['zona'] ?? '', $s['gcp']['tipo_maquina'] ?? '', $s['ultima_recoleccion']], $filas));
         }
         if ($this->input('exportar') && $this->input('exportar') !== 'clusters') {
-            $this->csv('atalaya_servidores_' . date('Ymd_His') . '.csv',
+            $this->csv('shikata_servidores_' . date('Ymd_His') . '.csv',
                 ['UUID', 'Plataforma', 'Sitio', 'Fabricante', 'Modelo', 'Serie', 'Cluster HA', 'Servidor (VMware)', 'Power', 'DNS Name', 'Primary IP', 'Datacenter', 'Cluster', 'OS según VMware', 'Hostname', 'FQDN', 'IPs SO', 'SO', 'Kernel', 'CPU', 'RAM MB', 'Swap MB',
                  'Último reinicio', 'Último parche', 'Python', 'SELinux', 'Zona horaria', 'Entorno', 'Aplicativo', 'Responsable', 'Estado', 'Última recolección', 'Notas'],
                 array_map(fn($s) => [$s['uuid'], $s['plataforma'], $s['sitio_ef'], $s['fabricante'], $s['modelo'], $s['serie'], $s['cluster_ha'], $s['vm'], $s['power'], $s['dns_name'], $s['ip_primaria'], $s['datacenter'], $s['cluster'], $s['os_vmware'], $s['hostname'], $s['fqdn'],
@@ -106,7 +106,7 @@ class InventarioController extends Controller
                     $filasCsv[] = [$n['hostname'] ?: $n['nodo'], $n['vm'], $c['nombre'], $n['sitio'], $tipos[$c['tipo']][0] ?? $c['tipo'], $n['funcion'], $n['ip'], $n['estado_nodo'], $n['vips'], $vips, $n['servicios'],
                         $c['estado'], implode('; ', json_decode((string) $c['alertas'], true) ?: [])];
             }
-            $this->csv('atalaya_clusters_' . date('Ymd_His') . '.csv', ['Servidor', 'VM', 'Cluster', 'Sitio', 'Tipo de cluster', 'Función', 'IP del nodo', 'Estado en el cluster',
+            $this->csv('shikata_clusters_' . date('Ymd_His') . '.csv', ['Servidor', 'VM', 'Cluster', 'Sitio', 'Tipo de cluster', 'Función', 'IP del nodo', 'Estado en el cluster',
                 'VIPs en este nodo', 'VIPs del cluster', 'Servicios', 'Estado del cluster', 'Alertas del cluster'], $filasCsv);
         }
         $this->render('servidores/index', ['titulo' => 'Servidores', 'filas' => $filas, 'q' => $q, 'fSitio' => $fSitio, 'fPlat' => $fPlat, 'fEst' => $fEst, 'porEstado' => $porEstado, 'porSitio' => $porSitio, 'porPlat' => $porPlat, 'clusters' => $clusters, 'nodos' => $nodos,
@@ -181,7 +181,7 @@ class InventarioController extends Controller
         if ($f === 'cambios') $sql .= " AND EXISTS (SELECT 1 FROM cambios_vmware k WHERE k.vm_id = v.id AND k.corrida_id = $ultima)";
         $filas = DB::all("$sql ORDER BY v.nombre", $p);
         if ($this->input('exportar'))
-            $this->csv('atalaya_vmware_' . date('Ymd_His') . '.csv', ['Servidor', 'Power', 'VM', 'Powerstate', 'DNS Name', 'Primary IP Address', 'Todas las IPs', 'Datacenter', 'Cluster', 'OS according to VMware', 'BIOS UUID', 'vCenter', 'Cambios del último barrido'],
+            $this->csv('shikata_vmware_' . date('Ymd_His') . '.csv', ['Servidor', 'Power', 'VM', 'Powerstate', 'DNS Name', 'Primary IP Address', 'Todas las IPs', 'Datacenter', 'Cluster', 'OS according to VMware', 'BIOS UUID', 'vCenter', 'Cambios del último barrido'],
                 array_map(fn($v) => [$v['srv_host'] ?? '', $v['power'] === 'poweredOn' ? 'On' : 'Off', $v['nombre'], $v['power'], $v['dns_name'], $v['ip_primaria'], implode(' ', json_decode((string) $v['ips'], true) ?: []), $v['datacenter'], $v['cluster'], $v['os_vmware'], $v['bios_uuid'], $v['vcenter'],
                     implode('; ', array_map(fn($l) => \App\Services\Barrido::TIPOS[strtok($l, '|')][0] ?? $l, array_filter(explode("\n", (string) $v['cambios']))))], $filas));
         $this->render('vmware/index', ['titulo' => 'VMs en VMware', 'filas' => $filas, 'q' => $q, 'f' => $f,
@@ -325,7 +325,22 @@ class InventarioController extends Controller
             'filas' => DB::all('SELECT c.*, u.usuario FROM corridas c LEFT JOIN app_usuarios u ON u.id = c.usuario_id WHERE c.cuenta_id = ? ORDER BY c.id DESC LIMIT 100', [$id]),
             'vcenters' => DB::all('SELECT id, nombre FROM vcenters WHERE cuenta_id = ? AND activo = 1 ORDER BY nombre', [$id]),
             'creds' => DB::all('SELECT id, nombre, usuario FROM credenciales WHERE cuenta_id = ? AND activo = 1 ORDER BY prioridad, id', [$id]),
+            'alcances' => self::alcancesRecoleccion($id),
             'ansible' => Recoleccion::disponible()]);
+    }
+
+    /** Opciones de «Qué recolectar» del paso 2: VMs Linux candidatas por vCenter › datacenter y cuántos equipos por IP hay */
+    private static function alcancesRecoleccion(int $cuenta): array
+    {
+        $vc = array_column(DB::all('SELECT id, nombre FROM vcenters WHERE cuenta_id = ?', [$cuenta]), 'nombre', 'id');
+        $dcs = [];
+        foreach (Recoleccion::candidatas($cuenta) as $v) {
+            $k = (int) $v['vcenter_id'] . '|' . (string) $v['datacenter'];
+            $dcs[$k] ??= ['valor' => 'dc:' . $k, 'vcenter' => $vc[$v['vcenter_id']] ?? '?', 'datacenter' => (string) $v['datacenter'] ?: '(sin datacenter)', 'n' => 0];
+            $dcs[$k]['n']++;
+        }
+        uasort($dcs, fn($a, $b) => [$a['vcenter'], $a['datacenter']] <=> [$b['vcenter'], $b['datacenter']]);
+        return ['dcs' => array_values($dcs), 'vms' => array_sum(array_column($dcs, 'n')), 'equipos' => (int) DB::val('SELECT COUNT(*) FROM equipos_ip WHERE cuenta_id = ?', [$cuenta])];
     }
 
     public function lanzar(): void
@@ -357,6 +372,15 @@ class InventarioController extends Controller
                 $cr = (int) $sel;
                 if (!$cr || !DB::val('SELECT id FROM credenciales WHERE id = ? AND cuenta_id = ? AND activo = 1', [$cr, $id])) { flash('Elige con qué usuario escanear.', 'error'); $this->redirect('/corridas'); }
                 $p['credencial_id'] = $cr;
+            }
+        }
+        // Paso 2 y «Todo»: qué recolectar (todo · solo VMware · un datacenter de un vCenter · solo equipos por IP)
+        if (in_array($tipo, ['recoleccion', 'completo'], true) && empty($p['vms'])) {
+            $al = (string) $this->input('alcance');
+            if (in_array($al, ['vmware', 'equipos'], true)) $p['solo'] = $al;
+            elseif (preg_match('/^dc:(\d+)\|(.*)$/s', $al, $m)) {
+                if (!DB::val('SELECT id FROM vcenters WHERE id = ? AND cuenta_id = ?', [(int) $m[1], $id])) { flash('Ese vCenter no es de esta cuenta.', 'error'); $this->redirect('/corridas'); }
+                $p['dc'] = ['vcenter_id' => (int) $m[1], 'datacenter' => $m[2]];
             }
         }
         if ($eqs =array_filter(array_map('intval', (array) ($_POST['equipos'] ?? [])))) $p['equipos'] = array_values($eqs);

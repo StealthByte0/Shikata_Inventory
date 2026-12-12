@@ -22,7 +22,7 @@ $tab = 'servidores'; require __DIR__ . '/_tabs.php';
       <th>Servidor</th><th>Sitio</th><th>Última corrida</th><th>Fotos en total</th><th>Flujos en la última</th><th>Puertos en escucha</th></tr></thead>
     <tbody>
     <?php foreach ($srv as $s): $u = $ult[$s['id']] ?? null; $ok = $u && $u['estado'] === 'ok'; ?>
-      <tr>
+      <tr data-sid="<?= (int) $s['id'] ?>">
         <td><?php if (!$s['motivo']): ?><input type="checkbox" class="form-check-input selS" value="<?= (int) $s['id'] ?>" data-nombre="<?= e($s['hostname']) ?>" data-prod="<?= $s['prod'] ? 1 : 0 ?>" aria-label="Marcar <?= e($s['hostname']) ?>"><?php endif ?></td>
         <td><a class="fw-semibold text-decoration-none" href="/dependencias/servidor?id=<?= (int) $s['id'] ?>"><?= e($s['hostname']) ?></a><?= $s['prod'] ? ' <span class="badge text-bg-danger">PROD</span>' : '' ?>
           <div class="text-body-secondary"><code class="small"><?= e($s['g_id'] ? $s['g_nombre'] : $s['ip_acceso']) ?></code></div></td>

@@ -48,7 +48,7 @@ class CisController extends Controller
         if ($hayProd && !$prod) $volver(count($hayProd) . ' servidor(es) de producción: confirma la autorización o quítalos.');
         if ($hayProd && $aplicar && !preg_match('/^[A-Za-z]{0,6}\d{3,}/', $crq)) $volver('Para aplicar en producción escribe el número de CRQ (cambio aprobado).');
         if ($aplicar && ($no = CisAplicar::candados($cuenta, $ids, $p))) $volver('No se aplica todavía: ' . implode(' · ', array_slice($no, 0, 6)) . (count($no) > 6 ? ' …' : ''));
-        if ($aplicar && trim((string) $this->input('confirmar')) !== 'APLICAR') $volver('Para aplicar escribe APLICAR en la confirmación.');
+        if ($aplicar && !in_array(strtoupper(trim((string) $this->input('confirmar'))), ['APLICAR', 'APPLY'], true))   // «APPLY» en la interfaz en inglés $volver('Para aplicar escribe APLICAR en la confirmación.');
         try {
             $c = Trabajos::lanzar($cuenta, 'cis', ['servidores' => $ids, 'perfil' => $p['clave'], 'modo' => $aplicar ? 'aplicar' : 'simular', 'prod' => $prod ? 1 : 0,
                 'credencial_id' => $cred ?: null, 'crq' => $crq ?: null, 'bloque' => max(1, min(20, (int) $this->input('bloque', 5)))]);

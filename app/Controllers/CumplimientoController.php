@@ -57,9 +57,13 @@ class CumplimientoController extends Controller
                 'ultima' => $okM ? max(array_column($okM, 'fecha')) : null, 'viejos' => count(array_filter($okM, fn($m) => $m['viejos'])),
                 'exclusiones' => (int) DB::val('SELECT COUNT(*) FROM csd_exclusiones WHERE cuenta_id = ? AND estandar_id = ?', [$id, $est['id']])];
         $kpi['sin'] = $kpi['medibles'] - $kpi['medidos'];
-        $enCurso = DB::one("SELECT id FROM corridas WHERE cuenta_id = ? AND tipo = 'csd' AND estado IN ('en_cola','corriendo') ORDER BY id DESC", [$id]);
+        $enCurso = DB::one("SELECT id FROM corridas WHERE cuenta_id = ? AND tipo = 'csd' AND estado IN ('en_cola','corriendo') AND COALESCE(parametros, '') NOT LIKE '%\"segundo_plano\":1%' ORDER BY id DESC", [$id]);
+        // Permisos de archivos en segundo plano: la corrida que va (si hay) y los servidores cuya última medición los dejó sin evaluar
+        $enFondo = DB::one("SELECT id, inicio FROM corridas WHERE cuenta_id = ? AND tipo = 'csd' AND estado IN ('en_cola','corriendo') AND COALESCE(parametros, '') LIKE '%\"segundo_plano\":1%' ORDER BY id DESC", [$id]);
+        $permPend = [];
+        if ($est['motor'] === 'playbook') { $porId = array_column($srv, null, 'id'); foreach (\App\Services\CsdPermisos::pendientes($id) as $sid => $m) if (isset($porId[$sid])) $permPend[$sid] = ['nombre' => $porId[$sid]['hostname'], 'prod' => !empty($porId[$sid]['prod'])]; }
         $creds = DB::all("SELECT id, nombre, usuario, auth, become, bastion_id FROM credenciales WHERE cuenta_id = ? AND activo = 1 ORDER BY prioridad, nombre", [$id]);
-        $this->render('cumplimiento/index', ['titulo' => 'Cumplimiento', 'est' => $est, 'estandares' => Estandar::lista($id), 'oscap' => \App\Services\Oscap::resumen($id), 'srv' => $srv, 'creds' => $creds, 'porSitio' => $porSitio, 'sitios' => $sitios, 'medidosProd' => $medidosProd, 'sitio' => $sitio, 'tramo' => (string) $this->input('t'), 'ult' => $ult, 'kpi' => $kpi, 'enCurso' => $enCurso,
+        $this->render('cumplimiento/index', ['titulo' => 'Cumplimiento', 'est' => $est, 'enFondo' => $enFondo, 'permPend' => $permPend, 'estandares' => Estandar::lista($id), 'oscap' => \App\Services\Oscap::resumen($id), 'srv' => $srv, 'creds' => $creds, 'porSitio' => $porSitio, 'sitios' => $sitios, 'medidosProd' => $medidosProd, 'sitio' => $sitio, 'tramo' => (string) $this->input('t'), 'ult' => $ult, 'kpi' => $kpi, 'enCurso' => $enCurso,
             'corridas' => DB::all("SELECT c.*, u.usuario FROM corridas c LEFT JOIN app_usuarios u ON u.id = c.usuario_id WHERE c.cuenta_id = ? AND c.tipo = 'csd' ORDER BY c.id DESC LIMIT 8", [$id])]);
     }
 
@@ -68,6 +72,24 @@ class CumplimientoController extends Controller
         $ids = array_values(array_filter(array_map('intval', (array) ($_POST['servidores'] ?? []))));
         if (!$ids) { flash('Marca al menos un servidor.', 'error'); $this->redirect('/csd'); }
         $this->lanzarMedicion($ids);
+    }
+
+    /** Termina en segundo plano los permisos de archivos que la medición normal dejó sin evaluar (servidores grandes) */
+    public function permisos(): void
+    {
+        $cta = Cuenta::id();
+        $est = Csd::usar(Estandar::actual($cta));
+        $ids = array_values(array_filter(array_map('intval', (array) ($_POST['servidores'] ?? []))));
+        $pend = \App\Services\CsdPermisos::pendientes($cta, $ids ?: null);
+        if (!$pend) { flash('No hay servidores con permisos de archivos pendientes.', 'error'); $this->redirect('/csd'); }
+        $medibles = array_column(Csd::medibles($cta), null, 'id');
+        $hayProd = array_filter(array_keys($pend), fn($i) => !empty($medibles[$i]['prod']));
+        if ($hayProd && !$this->input('prod')) { flash(count($hayProd) . ' servidor(es) de producción: confirma la autorización.', 'error'); $this->redirect('/csd'); }
+        try { $c = \App\Services\CsdPermisos::lanzar($cta, array_keys($pend), (bool) $hayProd, null, (int) $est['id']); }
+        catch (\RuntimeException $e) { flash($e->getMessage(), 'error'); $this->redirect('/csd'); }
+        if ($hayProd) Auth::evento('csd_produccion', count($hayProd) . ' servidor(es) de producción autorizados (permisos en segundo plano) en la corrida #' . $c);
+        flash("Permisos de archivos en segundo plano: corrida #$c con " . count($pend) . ' servidor(es). Puedes seguir usando Shikata; el % se actualiza solo al terminar.');
+        $this->redirect('/csd/corrida', ['id' => $c]);
     }
 
     /** Lanza la medición de $ids con la credencial elegida en el modal (o la que ya entró a cada uno) y la autorización de producción */
@@ -84,6 +106,7 @@ class CumplimientoController extends Controller
         $hayProd = array_filter($ids, fn($i) => !empty($medibles[$i]['prod']));
         if ($hayProd && !$prod) { flash(count($hayProd) . ' servidor(es) de producción en la selección: confirma la autorización o quítalos.', 'error'); $this->redirect('/csd'); }
         $param = ['servidores' => $ids, 'prod' => $prod ? 1 : 0, 'credencial_id' => $cred ?: null, 'estandar_id' => (int) $est['id']];
+        if ($est['motor'] === 'playbook' && $this->input('permisos_fondo')) $param['permisos_fondo'] = 1;
         // Con OpenSCAP se puede pedir solo la validación de requisitos (no mide)
         if ($est['motor'] === 'openscap' && $this->input('accion') === 'oscap_req') $param['accion'] = 'oscap_req';
         elseif ($est['motor'] === 'playbook' && !Csd::versionPlaybook()) { flash("{$est['nombre']} no tiene playbooks cargados: vuelve a importar su zip.", 'error'); $this->redirect('/csd'); }

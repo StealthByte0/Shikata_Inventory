@@ -35,8 +35,9 @@ try {
     elseif ($c['tipo'] === 'dsc') $resumen[] = \App\Services\Descubrimiento::ejecutar($id, (int) $c['cuenta_id'], $p, $log);
     elseif ($c['tipo'] === 'dep') $resumen[] = \App\Services\Dependencias::ejecutar($id, (int) $c['cuenta_id'], $p, $log);
     elseif ($c['tipo'] === 'acc') $resumen[] = \App\Services\Accesos::ejecutar($id, (int) $c['cuenta_id'], $p, $log);
+    elseif ($c['tipo'] === 'csd' && ($p['accion'] ?? '') === 'permisos') $resumen[] = \App\Services\CsdPermisos::ejecutar($id, (int) $c['cuenta_id'], $p, $log);
     elseif ($c['tipo'] === 'csd') $resumen[] = Csd::medir($id, (int) $c['cuenta_id'], $p['servidores'] ?? [], !empty($p['prod']), $log, !empty($p['credencial_id']) ? (int) $p['credencial_id'] : null,
-        !empty($p['estandar_id']) ? (int) $p['estandar_id'] : null);
+        !empty($p['estandar_id']) ? (int) $p['estandar_id'] : null, !empty($p['permisos_fondo']));
     if ($c['tipo'] === 'vmware' || $c['tipo'] === 'completo' || $c['tipo'] === 'barrido') {
         $vcs = DB::all('SELECT * FROM vcenters WHERE cuenta_id = ? AND activo = 1' . (!empty($p['vcenter_id']) ? ' AND id = ' . (int) $p['vcenter_id'] : ''), [$c['cuenta_id']]);
         if (!$vcs) throw new RuntimeException('La cuenta no tiene vCenters activos.');
@@ -65,12 +66,24 @@ try {
         }
     }
     if ($c['tipo'] === 'recoleccion' || $c['tipo'] === 'completo') {
-        $r = Recoleccion::ejecutar($id, (int) $c['cuenta_id'], array_map('intval', $p['vms'] ?? []), $log, !empty($p['credencial_id']) ? (int) $p['credencial_id'] : null);
-        $log("✔ $r"); $resumen[] = $r;
+        $soloVm = array_map('intval', $p['vms'] ?? []);
+        $saltarVm = ($p['solo'] ?? '') === 'equipos';
+        if ($saltarVm) $log('Alcance: solo equipos por IP (no se recolectan las VMs de VMware)');
+        // Un datacenter: las VMs se buscan aquí, después del barrido de «Todo», para incluir las que acaba de encontrar
+        if (!$soloVm && !empty($p['dc'])) {
+            $soloVm = array_map('intval', array_column(DB::all('SELECT id FROM vm_vmware WHERE cuenta_id = ? AND vcenter_id = ? AND COALESCE(datacenter, \'\') = ? AND desaparecida_en IS NULL',
+                [$c['cuenta_id'], $p['dc']['vcenter_id'], $p['dc']['datacenter']]), 'id'));
+            $log('Alcance: datacenter «' . ($p['dc']['datacenter'] ?: 'sin datacenter') . '» · ' . count($soloVm) . ' VMs en el inventario de VMware');
+            if (!$soloVm) { $log('· ese datacenter no tiene VMs: no se recolecta nada de VMware'); $resumen[] = 'Datacenter sin VMs'; $saltarVm = true; }
+        }
+        if (!$saltarVm) {
+            $r = Recoleccion::ejecutar($id, (int) $c['cuenta_id'], $soloVm, $log, !empty($p['credencial_id']) ? (int) $p['credencial_id'] : null);
+            $log("✔ $r"); $resumen[] = $r;
+        }
     }
     // Equipos por IP (físicos…): van en la recolección completa (no en «Reintentar las marcadas», que trae VMs concretas)
     $soloEq = array_map('intval', $p['equipos'] ?? []);
-    if ($c['tipo'] === 'equipos' || (in_array($c['tipo'], ['recoleccion', 'completo'], true) && empty($p['vms'])
+    if ($c['tipo'] === 'equipos' || (in_array($c['tipo'], ['recoleccion', 'completo'], true) && empty($p['vms']) && empty($p['dc']) && ($p['solo'] ?? '') !== 'vmware'
             && DB::val('SELECT COUNT(*) FROM equipos_ip WHERE cuenta_id = ?', [$c['cuenta_id']]))) {
         try { $r = Recoleccion::ejecutarEquipos($id, (int) $c['cuenta_id'], $c['tipo'] === 'equipos' ? $soloEq : [], $log); $log("✔ $r"); $resumen[] = $r; }
         catch (Throwable $t) { if ($c['tipo'] === 'equipos') throw $t; $m = $logError('✖ Equipos por IP: ', $t); $resumen[] = "Equipos por IP: ERROR $m"; }

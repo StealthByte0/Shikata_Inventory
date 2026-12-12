@@ -9,10 +9,18 @@ $tipos = ['vmware' => 'Barrido VMware', 'recoleccion' => 'Recolección del SO', 
   <div class="col-md-4"><form method="post" action="/corridas/lanzar" class="atl-card p-3 h-100" data-tour="recolectar"><?= csrf_field() ?><input type="hidden" name="tipo" value="recoleccion">
     <h6><i class="bi bi-terminal me-2"></i>2 · Recolección del SO</h6><p class="small text-body-secondary">Ansible entra a cada VM Linux encendida, probando cada IP con el usuario que elijas. Solo lectura.</p>
     <?php $selCred = function () use ($creds) { ?><select class="form-select form-select-sm mb-2" name="credencial_id" required><option value="" selected disabled>Elige con qué usuario escanear…</option><?php foreach ($creds as $cr): ?><option value="<?= $cr['id'] ?>"><?= e($cr['nombre']) ?> (<?= e($cr['usuario']) ?>)</option><?php endforeach ?><?php if (count($creds) > 1): ?><option value="todas">Todas, en orden de prioridad</option><?php endif ?></select><?php }; $selCred(); ?>
+    <?php $selAlc = function () use ($alcances) { ?><label class="form-label small fw-semibold mb-1"><i class="bi bi-bullseye me-1"></i>Qué recolectar</label>
+    <select class="form-select form-select-sm mb-2" name="alcance" aria-label="Qué recolectar">
+      <option value=""><?= $alcances['equipos'] ? 'Todo: VMs de VMware y equipos por IP' : 'Todo: VMs de VMware' ?></option>
+      <?php if ($alcances['dcs']): ?><option value="vmware">Solo VMware, todos los datacenters (<?= (int) $alcances['vms'] ?>)</option>
+      <optgroup label="VMware por datacenter"><?php foreach ($alcances['dcs'] as $d): ?><option value="<?= e($d['valor']) ?>"><?= e($d['vcenter']) ?> › <?= e($d['datacenter']) ?> (<?= (int) $d['n'] ?>)</option><?php endforeach ?></optgroup><?php endif ?>
+      <?php if ($alcances['equipos']): ?><option value="equipos">Solo equipos por IP, físicos y otros (<?= (int) $alcances['equipos'] ?>)</option><?php endif ?>
+    </select><?php }; $selAlc(); ?>
+    <div class="form-text mt-n1 mb-2">Entre paréntesis, las VMs Linux encendidas. GCP se escanea desde <a href="/gcp">VMs en GCP</a> (va por IAP).</div>
     <button class="btn btn-primary btn-sm" <?= $ansible ? 'disabled title="' . e($ansible) . '"' : ($creds ? '' : 'disabled') ?>>Recolectar</button></form></div>
   <div class="col-md-4"><form method="post" action="/corridas/lanzar" class="atl-card p-3 h-100"><?= csrf_field() ?><input type="hidden" name="tipo" value="completo">
     <h6><i class="bi bi-lightning-charge me-2"></i>Todo</h6><p class="small text-body-secondary">Barre todos los vCenters y en seguida recolecta con el usuario que elijas.</p>
-    <?php $selCred(); ?>
+    <?php $selCred(); $selAlc(); ?>
     <button class="btn btn-success btn-sm" <?= $vcenters && !$ansible && $creds ? '' : 'disabled' ?>>Barrer y recolectar</button></form></div>
 </div>
 <?php if ($ansible): ?><div class="alert alert-warning small"><i class="bi bi-exclamation-triangle me-2"></i><?= e($ansible) ?> Instálalo con <code>bin/instalar_ansible.sh</code>.</div><?php endif ?>

@@ -41,11 +41,11 @@ class GcpController extends Controller
         $conteo = fn(string $k) => array_count_values(array_column(array_filter($todas, fn($v) => $pasa($v, $k)), $k));
         $filas = array_values(array_filter($todas, $pasa));
         if ($this->input('exportar') && $vista === 'reporte') {
-            $this->csv('atalaya_gcp_linux_' . date('Ymd_His') . '.csv', Gcp::REPORTE,
+            $this->csv('shikata_gcp_linux_' . date('Ymd_His') . '.csv', Gcp::REPORTE,
                 array_map(fn($v) => array_values(Gcp::filaReporte($v)), $filas));
         }
         if ($this->input('exportar')) {
-            $this->csv('atalaya_gcp_' . date('Ymd_His') . '.csv', ['Instancia', 'Proyecto', 'Ambiente', 'Zona', 'Estado', 'SO', 'Licencias', 'Familia', 'Tipo de máquina', 'IP privada', 'IPs', 'IP pública', 'GKE', 'Creada', 'Visto', 'Etiquetas', 'ID'],
+            $this->csv('shikata_gcp_' . date('Ymd_His') . '.csv', ['Instancia', 'Proyecto', 'Ambiente', 'Zona', 'Estado', 'SO', 'Licencias', 'Familia', 'Tipo de máquina', 'IP privada', 'IPs', 'IP pública', 'GKE', 'Creada', 'Visto', 'Etiquetas', 'ID'],
                 array_map(fn($v) => [$v['nombre'], $v['proyecto'], $v['ambiente'], $v['zona'], $v['estado'], Gcp::soLegible($v['so']), $v['so'], $v['familia'], $v['tipo_maquina'], $v['ip_primaria'],
                     implode(' ', json_decode((string) $v['ips'], true) ?: []), $v['ip_publica'], $v['gke'] ? 'sí' : '', $v['creada_en'], $v['visto_en'],
                     implode('; ', array_map(fn($k, $x) => "$k=$x", array_keys($l = json_decode((string) $v['labels'], true) ?: []), $l)), $v['instance_id']], $filas));

@@ -148,6 +148,7 @@ $r->post('/salud/lanzar', 'SaludController@lanzar');
 $r->get('/salud/corrida', 'SaludController@corrida');
 $r->get('/salud/progreso', 'SaludController@progreso');
 $r->get('/salud/reporte', 'SaludController@reporte');
+$r->get('/alcance', 'AlcanceController@mapa');
 $r->get('/postcuantico', 'PostcuanticoController@index');
 $r->get('/postcuantico/servidor', 'PostcuanticoController@servidor');
 $r->post('/postcuantico/lanzar', 'PostcuanticoController@lanzar');
@@ -208,6 +209,7 @@ $r->get('/csd/catalogo/control', 'CsdController@control');
 // Administración
 $r->get('/csd', 'CumplimientoController@index');
 $r->post('/csd/medir', 'CumplimientoController@medir');
+$r->post('/csd/permisos', 'CumplimientoController@permisos');
 $r->get('/csd/corrida', 'CumplimientoController@corrida');
 $r->get('/csd/progreso', 'CumplimientoController@progreso');
 $r->get('/csd/servidor', 'CumplimientoController@servidor');

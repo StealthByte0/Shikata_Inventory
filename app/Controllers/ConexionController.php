@@ -57,6 +57,11 @@ class ConexionController extends Controller
                           'host' => $s('host'), 'puerto' => (int) $this->input('puerto', 22) ?: 22, 'usuario' => $s('usuario', 64), 'auth' => $this->input('auth') === 'password' ? 'password' : 'llave'],
         };
         if ($tipo === 'bastion' && $bast === null) unset($d['bastion_id']);
+        // Huella del certificado: se olvida a pedido (certificado renovado) o si cambia el host/puerto; se vuelve a fijar en el siguiente «Probar» o barrido
+        if ($tipo === 'vcenter' && $id) {
+            $ant = DB::one('SELECT host, puerto FROM vcenters WHERE id = ?', [$id]);
+            if ($this->input('olvidar_huella') || $ant['host'] !== $d['host'] || (int) $ant['puerto'] !== $d['puerto']) { $d['huella_tls'] = null; $d['huella_en'] = null; }
+        }
         $faltan = array_filter(['nombre' => $d['nombre'] ?? '', 'host' => $tipo === 'vcenter' || ($tipo === 'bastion' && $d['modo'] === 'manual') ? $d['host'] : 'x',
                                 'usuario' => $tipo !== 'bastion' || $d['modo'] === 'manual' ? $d['usuario'] : 'x', 'alias' => $tipo === 'bastion' && $d['modo'] === 'alias' ? $d['alias'] : 'x'], fn($v) => $v === '');
         if ($tipo === 'bastion' && $d['modo'] === 'alias' && !preg_match('/^[A-Za-z0-9._-]+$/', $d['alias'])) $faltan['alias'] = 1;
@@ -120,7 +125,8 @@ class ConexionController extends Controller
         set_time_limit(180);
         $r = Barrido::consultar($v, true);
         DB::update('vcenters', (int) $v['id'], $r['ok'] ? ['version' => $r['version'], 'ultimo_error' => null] : ['ultimo_error' => $r['error']]);
-        $this->json(['ok' => $r['ok'], 'mensaje' => $r['ok'] ? "Conexión correcta: {$r['version']}" : $r['error']]);
+        $h = $r['ok'] ? Barrido::fijarHuella($v, $r) : null;
+        $this->json(['ok' => $r['ok'], 'mensaje' => $r['ok'] ? "Conexión correcta: {$r['version']}" . ($h ? " · huella del certificado fijada ($h)" : '') : $r['error']]);
     }
 
     /** VMs Linux encendidas para elegir dónde probar: primero las que aún no entran */

@@ -53,7 +53,7 @@ $qs = fn($x) => '/postcuantico' . ($x ? '?f=' . $x : '');
       <th>Servidor</th><th>Sitio</th><th>SO</th><th>SSH</th><th>Nivel</th><th>Intercambio que usa Shikata</th><th>Débiles</th><th>Revisado</th></tr></thead>
     <tbody>
     <?php foreach ($srv as $s): $e = $ult[$s['id']] ?? null; $d = $e ? (json_decode((string) $e['debiles'], true) ?: []) : []; ?>
-      <tr>
+      <tr data-sid="<?= (int) $s['id'] ?>">
         <td><?php if (!$s['motivo_pq']): ?><input type="checkbox" class="form-check-input selS" value="<?= (int) $s['id'] ?>" data-nombre="<?= e($s['hostname'] ?: $s['vm']) ?>" data-prod="<?= $s['prod'] ? 1 : 0 ?>" aria-label="Marcar <?= e($s['hostname']) ?>"><?php endif ?></td>
         <td><a class="fw-semibold text-decoration-none" href="/postcuantico/servidor?id=<?= (int) $s['id'] ?>"><?= e($s['hostname'] ?: $s['vm']) ?></a><?php if ($s['prod']): ?> <span class="badge text-bg-danger fw-normal">prod</span><?php endif ?>
           <div class="text-body-secondary font-monospace"><?= e($s['ip_acceso']) ?></div></td>

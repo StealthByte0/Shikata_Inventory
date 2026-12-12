@@ -1,0 +1,46 @@
+# Shikata · CSD: revisión de permisos de archivos EN SEGUNDO PLANO (servidores grandes: físicos, HANA, RAC…).
+# Solo lectura. Hace la misma búsqueda de una pasada que el playbook CSD (archivos world-writable, sin dueño y directorios
+# world-writable sin sticky bit), pero con un tope largo y como tarea asíncrona: no depende de que la sesión SSH aguante horas.
+# Al final borra el registro del trabajo asíncrono (~/.ansible_async del usuario de sudo): no deja nada en el servidor.
+# Variables: perm_lim (segundos, tope de la búsqueda), perm_out (carpeta de Shikata donde se deja la salida de cada servidor).
+- name: Shikata · permisos de archivos (segundo plano)
+  hosts: all
+  gather_facts: false
+  become: true
+  tasks:
+    - name: PERMS-BG | World-writable / unowned / sticky (una pasada, con tope)
+      shell: |
+        lim={{ perm_lim | int }}
+        mapfile -t mnts < <(df --local -P 2>/dev/null | awk 'NR>1{print $6}' | grep -v '^/proc')
+        pre="nice -n 19"; command -v ionice >/dev/null 2>&1 && pre="$pre ionice -c3"
+        timeout -s KILL "$lim" $pre find "${mnts[@]}" -xdev \
+          \( -type f -perm -0002 -printf 'WWF %p\n' \) , \
+          \( \( -nouser -o -nogroup \) -printf 'UNO %p\n' \) , \
+          \( -type d -perm -0002 ! -perm -1000 -printf 'STK %p\n' \) 2>/dev/null \
+          | awk '{t=$1; sub(/^[A-Z]+ /,""); n[t]++; if (t!="STK" && n[t]<=20) print t" "$0} END {print "WWF_COUNT " (n["WWF"]+0); print "UNO_COUNT " (n["UNO"]+0); print "STK_COUNT " (n["STK"]+0)}'
+        echo "FIND_RC ${PIPESTATUS[0]}"
+      args:
+        executable: /bin/bash
+      async: "{{ perm_lim | int + 300 }}"
+      poll: 30
+      # el tope general de Shikata por tarea (900 s) no aplica a esta: dura lo que la búsqueda
+      timeout: "{{ perm_lim | int + 600 }}"
+      register: perm_scan
+      changed_when: false
+      failed_when: false
+
+    - name: PERMS-BG | Borrar el registro del trabajo asíncrono
+      async_status:
+        jid: "{{ perm_scan.ansible_job_id }}"
+        mode: cleanup
+      when: perm_scan.ansible_job_id is defined
+      changed_when: false
+      failed_when: false
+
+    - name: PERMS-BG | Guardar la salida en Shikata
+      copy:
+        content: "{{ (perm_scan.stdout | default('')) ~ '\n' ~ ('FIND_RC 999' if perm_scan.stdout is not defined else '') }}"
+        dest: "{{ perm_out }}/{{ inventory_hostname }}.txt"
+        mode: "0600"
+      delegate_to: localhost
+      become: false

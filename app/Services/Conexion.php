@@ -38,7 +38,7 @@ class Conexion
     public function vcenter(array $v, bool $soloProbar = false): array
     {
         return ['host' => $v['host'], 'puerto' => (int) $v['puerto'], 'usuario' => $v['usuario'], 'password' => Secreto::descifrar($v['secreto']),
-                'verificar_tls' => (bool) $v['verificar_tls'], 'bastion' => $this->bastion($v['bastion_id'] ? (int) $v['bastion_id'] : null),
+                'verificar_tls' => (bool) $v['verificar_tls'], 'huella' => $v['huella_tls'] ?? null, 'bastion' => $this->bastion($v['bastion_id'] ? (int) $v['bastion_id'] : null),
                 'known_hosts' => BASE_PATH . '/storage/known_hosts', 'tmp' => self::tmp(), 'solo_probar' => $soloProbar];
     }
 

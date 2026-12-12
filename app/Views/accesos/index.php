@@ -43,7 +43,7 @@ $num = fn($n, $cls) => $n ? '<span class="badge text-bg-' . $cls . '">' . (int) 
       <th>Servidor</th><th>Sitio</th><th>Última revisión</th><th title="Cuentas distintas de root que llegan a root">Llegan a root</th><th>Críticos</th><th>Altos</th><th title="Cuentas con sudo a root sin rol definido">Por definir</th><th>Vencidas</th><th title="En los próximos <?= Accesos::DIAS_AVISO ?> días o deben cambiar la contraseña">Por vencer</th><th>sudo-auditor</th><th>SFIT</th></tr></thead>
     <tbody>
     <?php foreach ($srv as $s): $u = $ult[$s['id']] ?? null; $ok = $u && $u['estado'] === 'ok'; $st = $ok ? ($u['sfit_estado'] ?: 'no_corrido') : null; ?>
-      <tr>
+      <tr data-sid="<?= (int) $s['id'] ?>">
         <td><?php if (!$s['motivo'] || str_starts_with($s['motivo'], 'SO no soportado') || preg_match('/^RHEL \d+: no soportado/', $s['motivo'])): ?><input type="checkbox" class="form-check-input selS" value="<?= (int) $s['id'] ?>" data-nombre="<?= e($s['hostname']) ?>" data-prod="<?= $s['prod'] ? 1 : 0 ?>" data-sincred="<?= $s['sin_cred'] ? 1 : 0 ?>" data-sinshell="<?= $s['sudo_sin_shell'] ? 1 : 0 ?>" data-cred="<?= (int) $s['credencial_id'] ?>" aria-label="Marcar <?= e($s['hostname']) ?>"><?php endif ?></td>
         <td><a class="fw-semibold text-decoration-none" href="/accesos/servidor?id=<?= (int) $s['id'] ?>"><?= e($s['hostname']) ?></a><?= $s['prod'] ? ' <span class="badge text-bg-danger">PROD</span>' : '' ?>
           <div class="text-body-secondary"><code class="small"><?= e($s['g_id'] ? $s['g_nombre'] : $s['ip_acceso']) ?></code></div></td>

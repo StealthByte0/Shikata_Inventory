@@ -73,6 +73,11 @@
 [data-theme="atalaya-shikata"] a.kpi:hover, [data-theme="atalaya-shikata"] a.stat:hover { box-shadow: 0 0 0 1px rgba(255,45,85,.4), 0 12px 30px -12px rgba(255,23,68,.65); }
 [data-theme="atalaya-shikata"] .kpi .n, [data-theme="atalaya-shikata"] .stat .n { text-shadow: 0 0 14px rgba(255,45,85,.25); }
 [data-theme="atalaya-shikata"] .small-box, [data-theme="atalaya-shikata"] .info-box { background: linear-gradient(180deg, rgba(22,10,18,.95), rgba(13,6,12,.95)); border: 1px solid rgba(255,45,85,.18); color: var(--text); }
+/* KPI de alerta (text-bg-warning): Bootstrap fuerza texto negro con !important y aquí el fondo es oscuro → texto claro + acento ámbar */
+[data-theme="atalaya-shikata"] .small-box.text-bg-warning { color: var(--text) !important; border-color: rgba(255,176,32,.55); box-shadow: inset 0 3px 0 #ffb020, 0 0 18px -8px rgba(255,176,32,.6); }
+[data-theme="atalaya-shikata"] .small-box.text-bg-warning .inner h3 { color: #ffb020; text-shadow: 0 0 14px rgba(255,176,32,.35); }
+[data-theme="atalaya-shikata"] .small-box.text-bg-warning .inner p { color: var(--text); }
+[data-theme="atalaya-shikata"] .small-box.text-bg-warning .small-box-icon { color: #ffb020; }
 [data-theme="atalaya-shikata"] .modal-content { background: #0f070e; border: 1px solid rgba(255,45,85,.3); box-shadow: var(--pop-shadow); }
 [data-theme="atalaya-shikata"] .modal-header, [data-theme="atalaya-shikata"] .modal-footer { border-color: rgba(255,45,85,.18); }
 [data-theme="atalaya-shikata"] .dropdown-menu { --bs-dropdown-bg: #0f070e; --bs-dropdown-border-color: rgba(255,45,85,.28); --bs-dropdown-link-hover-bg: rgba(255,45,85,.14);

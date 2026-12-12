@@ -29,7 +29,7 @@ $color = fn($p) => $p === null ? 'secondary' : ($p >= 90 ? 'success' : ($p >= 80
       <th>Servidor</th><th>Sitio</th><th>SO</th><th>OpenSCAP</th><th>CIS N1</th><th>CIS N2</th><th>Última simulación</th><th>Última aplicación</th></tr></thead>
     <tbody>
     <?php foreach ($srv as $s): $u = $ult[$s['id']] ?? []; $oe = $s['oscap_estado'] ?? null; $sim = $u['simular'] ?? null; $apl = $u['aplicar'] ?? null; ?>
-      <tr>
+      <tr data-sid="<?= (int) $s['id'] ?>">
         <td><input type="checkbox" class="form-check-input selS" value="<?= (int) $s['id'] ?>" data-nombre="<?= e($s['hostname']) ?>" data-prod="<?= $s['prod'] ? 1 : 0 ?>" data-ver="<?= (int) $s['ver'] ?>"
           data-cubierto="<?= $s['cubierto'] ? 1 : 0 ?>" data-oscap="<?= e($oe ?? '') ?>" data-sims="<?= e(json_encode($simOk[$s['id']] ?? [])) ?>" data-sinshell="<?= $s['sudo_sin_shell'] ? 1 : 0 ?>" data-credid="<?= (int) $s['credencial_id'] ?>"></td>
         <td><b><?= e($s['hostname']) ?></b><?= $s['prod'] ? ' <span class="badge text-bg-danger">PROD</span>' : '' ?><div class="text-body-secondary"><code class="small"><?= e($s['g_id'] ? $s['g_nombre'] : $s['ip_acceso']) ?></code></div></td>
@@ -155,7 +155,7 @@ $color = fn($p) => $p === null ? 'secondary' : ($p >= 90 ? 'success' : ($p >= 80
   el('fCis').addEventListener('submit', e => {
     const apl = el('moApl').checked;
     if (!el('mProd').classList.contains('d-none') && !el('mProdOk').checked) { e.preventDefault(); el('mProdOk').focus(); return; }
-    if (apl && el('mConf').value.trim() !== 'APLICAR') { e.preventDefault(); el('mConf').focus(); el('mConf').classList.add('is-invalid'); return; }
+    if (apl && !['APLICAR', 'APPLY'].includes(el('mConf').value.trim().toUpperCase())) { e.preventDefault(); el('mConf').focus(); el('mConf').classList.add('is-invalid'); return; }
     el('selHid').innerHTML = [...SEL.keys()].map(id => `<input type="hidden" name="servidores[]" value="${Number(id)}">`).join('');
     el('mGo').disabled = true; el('mGo').insertAdjacentHTML('afterbegin', '<span class="spinner-border spinner-border-sm me-1"></span>');
   });

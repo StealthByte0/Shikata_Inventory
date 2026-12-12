@@ -47,7 +47,7 @@ $qs = fn(array $x) => '/salud?' . http_build_query(array_filter($x + ['f' => $f,
     <tbody>
     <?php foreach ($srv as $s): $u = $ult[$s['id']] ?? null; $ok = $u && $u['estado'] === 'ok'; $m = $malos[$s['id']] ?? [];
       usort($m, fn($a, $b) => Salud::peso($b['estado']) <=> Salud::peso($a['estado'])); ?>
-      <tr>
+      <tr data-sid="<?= (int) $s['id'] ?>">
         <td><?php if (!$s['motivo']): ?><input type="checkbox" class="form-check-input selS" value="<?= (int) $s['id'] ?>" data-nombre="<?= e($s['hostname']) ?>" data-prod="<?= $s['prod'] ? 1 : 0 ?>" aria-label="Marcar <?= e($s['hostname']) ?>"><?php endif ?></td>
         <td><a class="fw-semibold text-decoration-none" href="/salud/servidor?id=<?= (int) $s['id'] ?>"><?= e($s['hostname']) ?></a><?= $s['prod'] ? ' <span class="badge text-bg-danger">PROD</span>' : '' ?>
           <div class="text-body-secondary"><code class="small"><?= e($s['g_id'] ? $s['g_nombre'] : $s['ip_acceso']) ?></code></div></td>

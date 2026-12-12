@@ -17,6 +17,7 @@ $operador = puede('operador');
       <?php if ($g['descripcion']): ?><div class="small mt-1" style="white-space:pre-line"><?= e($g['descripcion']) ?></div><?php endif ?>
     </div>
     <a class="btn btn-success btn-sm" href="/grupos/reporte?id=<?= $gid ?>" <?= $mi ? '' : 'aria-disabled="true" style="pointer-events:none;opacity:.5"' ?>><i class="bi bi-file-earmark-excel me-1"></i>Reporte Excel</a>
+    <a class="btn btn-danger btn-sm" href="/grupos/reporte?id=<?= $gid ?>&amp;f=pdf" <?= $mi ? '' : 'aria-disabled="true" style="pointer-events:none;opacity:.5"' ?>><i class="bi bi-file-earmark-pdf me-1"></i>Reporte PDF</a>
     <?php if ($operador): ?>
       <button class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#mGrupo"><i class="bi bi-pencil me-1"></i>Editar</button>
       <form method="post" action="/grupos/borrar" onsubmit="return confirm('¿Borrar el grupo «<?= e(addslashes($g['nombre'])) ?>»? Sus servidores NO se borran del inventario.')"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $gid ?>">
@@ -37,6 +38,13 @@ $operador = puede('operador');
     <div><div class="v"><?= $res['cve']['escaneados'] ? $res['cve']['criticos'] . ' / ' . $res['cve']['importantes'] : '—' ?></div><div class="t">Hallazgos críticos / importantes (suma por servidor)<?= $res['cve']['escaneados'] ? ' · ' . $res['cve']['escaneados'] . ' escaneados' : ' · sin escaneo' ?></div></div></div></a></div>
 </div>
 
+<?php if ($tendencia): $tSeries = array_map(fn($e, $p) => ['nombre' => $est[$e]['nombre'] ?? "Estándar $e", 'pts' => $p], array_keys($tendencia), $tendencia); ?>
+<div class="atl-card mb-3"><div class="d-flex align-items-center px-3 pt-2"><b class="small"><i class="bi bi-graph-up me-1 text-primary"></i>Tendencia del cumplimiento del grupo</b>
+  <span class="small text-body-secondary ms-2">promedio de la última medición de cada servidor, por fecha · 12 meses · meta 90 %</span>
+  <button class="btn btn-sm btn-link ms-auto" type="button" data-bs-toggle="collapse" data-bs-target="#gTenBox" aria-expanded="true"><i class="bi bi-chevron-expand"></i></button></div>
+  <div class="collapse show" id="gTenBox"><div class="px-3 pb-2" id="gTen"></div></div></div>
+<script>document.addEventListener('DOMContentLoaded', () => SG.montar(document.getElementById('gTen'), 'lineas', <?= json_encode(['titulo' => 'Tendencia del cumplimiento del grupo', 'series' => $tSeries, 'meta' => 90, 'alto' => 190], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>));</script>
+<?php endif ?>
 <ul class="nav nav-tabs mb-3">
   <?php foreach (['servidores' => ['hdd-stack', 'Servidores'], 'cumplimiento' => ['shield-check', 'Cumplimiento CSD / CIS'], 'vulnerabilidades' => ['bug', 'Vulnerabilidades'], 'software' => ['radar', 'Software']] as $t => [$i, $txt]): ?>
     <li class="nav-item"><a class="nav-link <?= $tab === $t ? 'active' : '' ?>" href="<?= $url($t) ?>"><i class="bi bi-<?= $i ?> me-1"></i><?= $txt ?></a></li>
@@ -217,6 +225,8 @@ $operador = puede('operador');
     <label class="form-label mb-1">Usuario para entrar</label>
     <select class="form-select form-select-sm mb-2" name="credencial_id"><option value="">El que ya entró a cada servidor</option>
       <?php foreach ($creds as $cr): ?><option value="<?= (int) $cr['id'] ?>"><?= e($cr['nombre']) ?> (<?= e($cr['usuario']) ?>)</option><?php endforeach ?></select>
+    <div id="escFondo" class="form-check mb-2"><input class="form-check-input" type="checkbox" name="permisos_fondo" value="1" id="chkFondo"><label class="form-check-label" for="chkFondo">Permisos de archivos en segundo plano (servidores grandes: físicos, HANA, RAC)</label>
+      <div class="form-text mt-0"><span>La búsqueda de archivos se corta a los</span> <b><?= \App\Services\CsdPermisos::limiteRapido() ?> s</b><span>; donde no termine, sigue sola en otra corrida que no bloquea y actualiza el % al acabar.</span></div></div>
     <div id="escSudo" class="form-check mb-2"><input class="form-check-input" type="checkbox" name="sudo" value="1" id="chkSudo" checked><label class="form-check-label" for="chkSudo">Usar sudo (revisión más completa)</label></div>
     <?php if ($nProd): ?>
       <div class="alert alert-danger py-2 mb-0"><div class="form-check"><input class="form-check-input" type="checkbox" name="prod" value="1" id="chkProd">
@@ -261,6 +271,7 @@ $operador = puede('operador');
     f.action = acciones[k][0]; $('escTitulo').textContent = acciones[k][1] + ' · <?= e(addslashes($g['nombre'])) ?>';
     $('escEstandar').classList.toggle('d-none', k !== 'csd'); f.estandar_id.disabled = k !== 'csd';
     $('escSudo').classList.toggle('d-none', k !== 'sal'); f.sudo.disabled = k !== 'sal';
+    $('escFondo').classList.toggle('d-none', k !== 'csd'); f.permisos_fondo.disabled = k !== 'csd';
     f.credencial_id.disabled = k === 'pqc';
     f.querySelectorAll('input[name="servidores[]"]').forEach(i => i.remove());
     const ids = marcados().length ? marcados() : todos;

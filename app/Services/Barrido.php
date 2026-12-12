@@ -55,6 +55,19 @@ class Barrido
         return is_array($r) ? $r : ['ok' => false, 'error' => 'Respuesta inválida del barrido: ' . substr(trim($err ?: (string) $out), 0, 300)];
     }
 
+    /**
+     * Fija la huella del certificado la primera vez que la conexión sale bien (confianza en el primer uso).
+     * Desde ahí, si otro equipo contesta en ese puerto (p. ej. un socket local caído y ocupado por alguien más), el barrido se detiene.
+     * Devuelve la huella si la acaba de fijar.
+     */
+    public static function fijarHuella(array $vc, array $r): ?string
+    {
+        $h = strtolower((string) ($r['huella'] ?? ''));
+        if (!$r['ok'] || !preg_match('/^[0-9a-f]{64}$/', $h) || !empty($vc['huella_tls'])) return null;
+        DB::update('vcenters', (int) $vc['id'], ['huella_tls' => $h, 'huella_en' => date('Y-m-d H:i:s')]);
+        return implode(':', str_split(strtoupper(substr($h, 0, 16)), 2)) . '…';
+    }
+
     /** Barre un vCenter y guarda. Devuelve resumen de texto. */
     public static function ejecutar(array $vc, callable $log, ?int $corrida = null): string
     {
@@ -65,6 +78,7 @@ class Barrido
             throw new \RuntimeException($r['error']);
         }
         $log("{$r['version']}: " . count($r['vms']) . ' VMs');
+        if ($h = self::fijarHuella($vc, $r)) $log("Huella SHA-256 del certificado fijada: $h (si cambia, el barrido se detiene)");
         $ahora = date('Y-m-d H:i:s');
         $consultaUtc = gmdate('Y-m-d H:i:s', time() - 60);
         $eventos = is_array($r['eventos'] ?? null) ? $r['eventos'] : [];

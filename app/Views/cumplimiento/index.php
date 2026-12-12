@@ -9,6 +9,20 @@ $puedeMedir = puede('operador');
 <div class="alert alert-primary d-flex align-items-center gap-2"><span class="spinner-border spinner-border-sm"></span>
   <div>Hay una medición en curso (#<?= (int) $enCurso['id'] ?>).</div><a class="btn btn-sm btn-primary ms-auto" href="/csd/corrida?id=<?= (int) $enCurso['id'] ?>">Ver avance</a></div>
 <?php endif ?>
+<?php if ($enFondo): ?>
+<div class="alert alert-info d-flex align-items-center gap-2 py-2"><span class="spinner-grow spinner-grow-sm"></span>
+  <div class="small"><b>Permisos de archivos en segundo plano, en curso</b> <span class="badge text-bg-primary">#<?= (int) $enFondo['id'] ?></span> <span class="text-body-secondary"><?= e(fecha($enFondo['inicio'] ?? '', true)) ?></span>
+    <div>No bloquea otras corridas; al terminar actualiza el % de esos servidores.</div></div>
+  <a class="btn btn-sm btn-outline-primary ms-auto" href="/csd/corrida?id=<?= (int) $enFondo['id'] ?>">Ver avance</a></div>
+<?php elseif ($permPend && $puedeMedir): $pp = array_filter($permPend, fn($x) => $x['prod']); ?>
+<div class="alert alert-warning py-2"><form method="post" action="/csd/permisos" class="d-flex flex-wrap align-items-center gap-2 mb-0"><?= csrf_field() ?>
+  <?php foreach ($permPend as $sid => $x): ?><input type="hidden" name="servidores[]" value="<?= (int) $sid ?>"><?php endforeach ?>
+  <div class="small"><i class="bi bi-hourglass-split me-1"></i><b><?= count($permPend) ?> servidor(es)</b> <span>con los permisos de archivos sin evaluar porque la búsqueda no terminó a tiempo (servidores grandes):</span>
+    <code><?= e(implode(', ', array_slice(array_column($permPend, 'nombre'), 0, 8))) ?><?= count($permPend) > 8 ? ' …' : '' ?></code></div>
+  <?php if ($pp): ?><div class="form-check small mb-0"><input class="form-check-input" type="checkbox" name="prod" value="1" id="ppProd" required><label class="form-check-label" for="ppProd">Autorizo los de producción (<?= count($pp) ?>)</label></div><?php endif ?>
+  <button class="btn btn-sm btn-warning ms-auto"><i class="bi bi-moon-stars me-1"></i>Terminar en segundo plano</button>
+</form></div>
+<?php endif ?>
 <?php if ($kpi['viejos']): ?>
 <div class="alert alert-warning small py-2"><i class="bi bi-exclamation-triangle me-1"></i><b><?= $kpi['viejos'] ?></b> medición(es) se hicieron con umbrales que ya cambiaron en el catálogo (p. ej. PASS_MAX_DAYS). «Re-evaluar» aplica N/A y valores acordados, pero los umbrales necesitan <b>volver a medir</b> esos servidores.</div>
 <?php endif ?>
@@ -80,7 +94,7 @@ $puedeMedir = puede('operador');
     <tbody>
     <?php foreach ($srv as $s): $m = $ult[$s['id']] ?? null; $pct = $m && $m['estado'] === 'ok' ? (float) $m['pct'] : null;
       $cat = $s['motivo'] ? 'no' : (!$m ? 'sin' : ($m['estado'] !== 'ok' || $pct === null ? 'error' : ($pct >= 90 ? 'ge90' : ($pct >= 75 ? 'm' : 'lt75')))); ?>
-      <tr data-cat="<?= $cat ?>">
+      <tr data-sid="<?= (int) $s['id'] ?>" data-cat="<?= $cat ?>">
         <?php if ($puedeMedir): ?><td><?php if (!$s['motivo']): ?><input type="checkbox" class="form-check-input selS" value="<?= (int) $s['id'] ?>" data-nombre="<?= e($s['hostname']) ?>" data-prod="<?= $s['prod'] ? 1 : 0 ?>" data-cred="<?= e($s['cred'] ?: '—') ?>" data-credid="<?= (int) $s['credencial_id'] ?>" data-sinshell="<?= $s['sudo_sin_shell'] ? 1 : 0 ?>" data-ver="<?= (int) $s['ver'] ?>" data-oscap="<?= e($s['oscap_estado'] ?? '') ?>"><?php endif ?></td><?php endif ?>
         <td><?= $m ? '<a href="/csd/servidor?id=' . (int) $s['id'] . '"><b>' . e($s['hostname']) . '</b></a>' : '<b>' . e($s['hostname']) . '</b>' ?>
           <?= $s['prod'] ? ' <span class="badge text-bg-danger" title="Producción: medir solo con autorización">PROD</span>' : '' ?>
@@ -181,6 +195,11 @@ $puedeMedir = puede('operador');
       <div class="mb-2"><i class="bi bi-shield-exclamation me-1"></i><b><span id="mProdN"></span> de producción</b> (por su entorno, por ser de un sitio de producción de la cuenta o por el ambiente de GCP). La medición es de solo lectura, pero entrar a producción requiere autorización.</div>
       <div class="form-check"><input class="form-check-input" type="checkbox" name="prod" value="1" id="mProdOk"><label class="form-check-label" for="mProdOk">Tengo autorización para medir estos servidores de producción</label></div>
     </div>
+    <?php if ($est['motor'] === 'playbook'): ?>
+    <div class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" name="permisos_fondo" value="1" id="mFondo">
+      <label class="form-check-label" for="mFondo"><b>Permisos de archivos en segundo plano</b> (servidores grandes: físicos, HANA, RAC)</label>
+      <div class="form-text mt-0"><span>La búsqueda de archivos world-writable, sin dueño y sin sticky bit se corta a los</span> <b><?= \App\Services\CsdPermisos::limiteRapido() ?> s</b><span>; donde no termine, sigue sola en una corrida aparte, de hasta</span> <b><?= round(\App\Services\CsdPermisos::limite() / 3600, 1) ?> h</b> <span>por servidor, que no bloquea otras corridas y actualiza el % al terminar.</span></div></div>
+    <?php endif ?>
     <ul class="small text-body-secondary mb-0">
       <li><b>Solo lectura</b>: lee configuración (ssh, pam, montajes, permisos…) y no cambia nada ni deja archivos.</li>
       <li>Cada servidor tarda de 2 a 5 minutos (OpenSCAP corre con prioridad baja); los físicos con filesystems grandes, más. Cada tarea tiene un tiempo máximo.</li>

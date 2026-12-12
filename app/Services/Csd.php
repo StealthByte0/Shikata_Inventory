@@ -393,7 +393,7 @@ class Csd
     }
 
     /** Ejecuta la medición de una corrida. Escribe el progreso por servidor en storage/corridas/<id>.prog */
-    public static function medir(int $corrida, int $cuenta, array $ids, bool $prod, callable $log, ?int $credForzada = null, ?int $estandar = null): string
+    public static function medir(int $corrida, int $cuenta, array $ids, bool $prod, callable $log, ?int $credForzada = null, ?int $estandar = null, bool $permisosFondo = false): string
     {
         if ($e = Recoleccion::disponible()) throw new \RuntimeException($e);
         $est = self::usar($estandar ?: Estandar::defecto($cuenta)['id']);
@@ -416,7 +416,10 @@ class Csd
         $escribir('Conectando…');
         $acu = []; foreach ($params as $v => $x) $acu[] = (int) $v . ': ' . json_encode($x, JSON_UNESCAPED_UNICODE);
         // YAML (flow) con llaves numéricas: v5 hace csd_acordado[rhel_ver | int] y en JSON las llaves serían texto
-        $extra = '{"csd_acordado": {' . implode(', ', $acu) . '}, "report_dir": ' . json_encode("$dir/rep") . ', "generar_xlsx": false}' . "\n";
+        // Permisos en segundo plano: la búsqueda de archivos se corta pronto aquí y la terminan CsdPermisos en una corrida aparte
+        $fondo = $permisosFondo ? ', "csd_find_timeout": ' . CsdPermisos::limiteRapido() : '';
+        if ($permisosFondo) $log('Permisos de archivos: búsqueda rápida (' . CsdPermisos::limiteRapido() . ' s); donde no termine sigue en segundo plano');
+        $extra = '{"csd_acordado": {' . implode(', ', $acu) . '}, "report_dir": ' . json_encode("$dir/rep") . ', "generar_xlsx": false' . $fondo . '}' . "\n";
         $ok = 0;
         try {
             $fallos = self::ejecutarAnsible($sel, $cuenta, $credForzada, "$pb/site.yml", $pb, $dir, $extra, $log, $escribir);
@@ -442,7 +445,16 @@ class Csd
             @rename("$dir/ansible.out", BASE_PATH . "/storage/corridas/{$corrida}_ansible.log");
             self::borrarDir($dir);
         }
-        return "CSD: $ok de " . count($sel) . ' servidor(es) medidos' . (count($sel) - $ok ? ', ' . (count($sel) - $ok) . ' con error' : '') . ($saltados ? ', ' . count($saltados) . ' saltados' : '');
+        $fondoTxt = '';
+        if ($permisosFondo && $ok && ($pend = CsdPermisos::pendientes($cuenta, array_keys($sel)))) {
+            $nombres = implode(', ', array_map(fn($i) => $sel[$i]['hostname'], array_keys($pend)));
+            try {
+                $bg = CsdPermisos::lanzar($cuenta, array_keys($pend), $prod, $credForzada, (int) $est['id']);
+                $log('Permisos de archivos sin terminar en ' . count($pend) . " servidor(es) ($nombres): siguen en segundo plano en la corrida #$bg");
+                $fondoTxt = ', ' . count($pend) . " con permisos en segundo plano (#$bg)";
+            } catch (\RuntimeException $e) { $log('⚠ No se pudo lanzar la revisión de permisos en segundo plano: ' . $e->getMessage() . " · pendientes: $nombres"); }
+        }
+        return "CSD: $ok de " . count($sel) . ' servidor(es) medidos' . (count($sel) - $ok ? ', ' . (count($sel) - $ok) . ' con error' : '') . ($saltados ? ', ' . count($saltados) . ' saltados' : '') . $fondoTxt;
     }
 
     /** Servidores que sí se pueden medir entre $ids y los que se saltan con su motivo (apagados, prod sin autorización, sin credencial…) */
@@ -660,20 +672,30 @@ class Csd
         $dir = self::materializar(); $n = 0; $errores = [];
         try {
             foreach ($meds as $m) {
-                $ver = self::SUSTITUTA[(int) $m['ver']] ?? (int) $m['ver'];
-                file_put_contents("$dir/crudo.json", $m['crudo']);
-                $args = ['python3', "$dir/files/csd_normalize.py", '--raw', "$dir/crudo.json", '--csd', "$dir/csd_agreed.json", '--ver', (string) $ver, '--out', "$dir/out.json", '--resumen', "$dir/res.json"];
-                if (str_contains((string) $m['avisos'], 'RPM')) $args[] = '--rpmdb-roto';
-                if (isset(self::SUSTITUTA[(int) $m['ver']])) array_push($args, '--provisional', (string) $m['ver']);
-                [$rc, $out] = self::correr($args);
-                if ($rc !== 0) { $errores[] = "{$m['host']}: " . mb_substr($out, 0, 200); continue; }
-                self::cargarFilas((int) $m['id'], json_decode(file_get_contents("$dir/res.json"), true), json_decode(file_get_contents("$dir/out.json"), true) ?: []);
-                DB::run('UPDATE csd_mediciones SET reevaluada_en = ? WHERE id = ?', [date('Y-m-d H:i:s'), $m['id']]);
+                if ($e = self::renormalizar($m, $dir)) { $errores[] = "{$m['host']}: $e"; continue; }
                 $n++;
             }
         } finally { self::borrarDir($dir); }
         Auth::evento('csd_reevaluar', self::est()['nombre'] . ": $n medición(es) re-evaluadas con el catálogo vigente" . ($errores ? '; errores: ' . implode('; ', $errores) : ''));
         return [$n, $errores];
+    }
+
+    /**
+     * Vuelve a pasar el crudo de UNA medición por csd_normalize.py (catálogo y valores acordados vigentes) y recarga sus filas.
+     * $dir = playbook ya materializado (materializar()). Devuelve null si salió bien o el error.
+     */
+    public static function renormalizar(array $m, string $dir): ?string
+    {
+        $ver = self::SUSTITUTA[(int) $m['ver']] ?? (int) $m['ver'];
+        file_put_contents("$dir/crudo.json", $m['crudo']);
+        $args = ['python3', "$dir/files/csd_normalize.py", '--raw', "$dir/crudo.json", '--csd', "$dir/csd_agreed.json", '--ver', (string) $ver, '--out', "$dir/out.json", '--resumen', "$dir/res.json"];
+        if (str_contains((string) $m['avisos'], 'RPM')) $args[] = '--rpmdb-roto';
+        if (isset(self::SUSTITUTA[(int) $m['ver']])) array_push($args, '--provisional', (string) $m['ver']);
+        [$rc, $out] = self::correr($args);
+        if ($rc !== 0) return mb_substr($out, 0, 200);
+        self::cargarFilas((int) $m['id'], json_decode(file_get_contents("$dir/res.json"), true), json_decode(file_get_contents("$dir/out.json"), true) ?: []);
+        DB::run('UPDATE csd_mediciones SET reevaluada_en = ? WHERE id = ?', [date('Y-m-d H:i:s'), $m['id']]);
+        return null;
     }
 
     /** ¿La medición se hizo con umbrales distintos a los vigentes? (hay que volver a medir para que cuenten) */

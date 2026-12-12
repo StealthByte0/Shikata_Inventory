@@ -5,10 +5,14 @@ use App\Core\{Auth, Database as DB};
 
 class Trabajos
 {
-    public static function lanzar(int $cuenta, string $tipo, array $param = []): int
+    public static function lanzar(int $cuenta, string $tipo, array $param = [], bool $segundoPlano = false): int
     {
-        if ($id = DB::val("SELECT id FROM corridas WHERE cuenta_id = ? AND estado IN ('en_cola','corriendo')", [$cuenta]))
-            throw new \RuntimeException("Ya hay una corrida en curso en esta cuenta (#$id). Espera a que termine.");
+        // Una corrida a la vez por cuenta. Las de segundo plano (p. ej. permisos de archivos del CSD, que pueden durar horas)
+        // no bloquean ni se bloquean con las demás, pero solo puede haber una de ellas a la vez.
+        $sp = "COALESCE(parametros, '') LIKE '%\"segundo_plano\":1%'";
+        if ($id = DB::val("SELECT id FROM corridas WHERE cuenta_id = ? AND estado IN ('en_cola','corriendo') AND " . ($segundoPlano ? $sp : "NOT ($sp)"), [$cuenta]))
+            throw new \RuntimeException($segundoPlano ? "Ya hay una corrida en segundo plano en esta cuenta (#$id). Espera a que termine." : "Ya hay una corrida en curso en esta cuenta (#$id). Espera a que termine.");
+        if ($segundoPlano) $param['segundo_plano'] = 1;
         $id = DB::insert('corridas', ['cuenta_id' => $cuenta, 'tipo' => $tipo, 'parametros' => json_encode($param), 'usuario_id' => Auth::usuario()['id'] ?? null]);
         @mkdir(BASE_PATH . '/storage/corridas', 0700, true);
         $env = getenv('ATALAYA_DB') ? 'ATALAYA_DB=' . escapeshellarg(getenv('ATALAYA_DB')) . ' ' : '';

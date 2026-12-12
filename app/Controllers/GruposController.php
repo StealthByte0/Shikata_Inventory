@@ -30,6 +30,7 @@ class GruposController extends Controller
         $est = array_column(Estandar::lista($cuenta), null, 'id');
         $estSel = (int) $this->input('estandar') ?: (array_key_first($res['csd']) ?? 0);
         $this->render('grupos/ver', ['titulo' => 'Grupo · ' . $g['nombre'], 'g' => $g, 'tab' => $tab, 'mi' => $mi, 'm' => $m, 'res' => $res, 'est' => $est, 'estSel' => $estSel,
+            'tendencia' => GruposApp::tendencia($cuenta, $ids),
             'vulns' => $tab === 'vulnerabilidades' ? GruposApp::vulnerabilidades($m, $hosts) : [],
             'fallidos' => $tab === 'cumplimiento' && $estSel ? GruposApp::controlesFallidos($m, $estSel, $hosts) : [],
             'software' => $tab === 'software' ? GruposApp::software($m, $hosts) : [],
@@ -99,6 +100,20 @@ class GruposController extends Controller
         $cuenta = Cuenta::id();
         $g = GruposApp::uno($cuenta, $this->id());
         if (!$g) $this->redirect('/grupos');
+        if ($this->input('f') === 'pdf') {
+            $cta = (string) DB::val('SELECT nombre FROM cuentas WHERE id = ?', [$cuenta]);
+            soltar_sesion();
+            try { $pdf = \App\Services\Accesos::pdf(GruposApp::datosPdf($cuenta, $g), $cta); }
+            catch (\RuntimeException $e) { session_start(); flash($e->getMessage(), 'error'); $this->redirect('/grupos/ver', ['id' => $g['id']]); }
+            $nombre = GruposApp::nombreArchivo($g, 'pdf');
+            \App\Services\Firmas::registrar($pdf, $nombre);   // firma híbrida ML-DSA-65 + Ed25519, como los demás PDF
+            Auth::evento('reporte_descargado', "Grupo de aplicación {$g['nombre']} (PDF)");
+            header('Content-Type: application/pdf');
+            header('Content-Disposition: attachment; filename="' . $nombre . '"');
+            header('Content-Length: ' . filesize($pdf));
+            readfile($pdf); @unlink($pdf);
+            exit;
+        }
         $x = GruposApp::reporte($cuenta, $g);
         Auth::evento('reporte_descargado', "Grupo de aplicación {$g['nombre']}");
         $x->descargar(GruposApp::nombreArchivo($g));

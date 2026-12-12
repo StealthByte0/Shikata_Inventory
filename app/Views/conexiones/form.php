@@ -35,6 +35,14 @@ $selBastion = function () use ($bastiones, $r) {
   <?= $secreto('secreto', 'Contraseña', 'Basta un usuario con rol de solo lectura en vCenter.') ?>
   <?= $selBastion() ?>
   <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" name="verificar_tls" id="vt" <?= !empty($r['verificar_tls']) ? 'checked' : '' ?>><label class="form-check-label" for="vt">Verificar certificado TLS (solo conexión directa)</label></div>
+  <div class="mb-2 p-2 rounded border small"><div class="fw-semibold mb-1"><i class="bi bi-fingerprint me-1"></i>Huella del certificado (SHA-256)</div>
+    <?php if (!empty($r['huella_tls'])): ?>
+      <code class="d-block text-break"><?= e(implode(':', str_split(strtoupper($r['huella_tls']), 2))) ?></code>
+      <div class="text-body-secondary mt-1"><span>Fijada:</span> <b><?= e(fecha($r['huella_en'] ?? '', true)) ?></b>. <span>Si otro equipo contesta en ese host y puerto, el barrido se detiene.</span></div>
+      <div class="form-check mt-1"><input class="form-check-input" type="checkbox" name="olvidar_huella" value="1" id="olvH"><label class="form-check-label" for="olvH">Olvidar huella (renovaron el certificado): se vuelve a fijar en el siguiente «Probar» o barrido</label></div>
+    <?php else: ?>
+      <div class="text-body-secondary">Todavía no hay huella: se fija sola en el primer «Probar» o barrido que salga bien, y desde ahí se exige en cada conexión (también por bastión o túnel).</div>
+    <?php endif ?></div>
   <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" name="activo" id="ac" <?= ($r['activo'] ?? 1) ? 'checked' : '' ?>><label class="form-check-label" for="ac">Activo (se incluye en los barridos)</label></div>
 
 <?php elseif ($tipo === 'credencial'): $auth = $r['auth'] ?? 'password'; ?>

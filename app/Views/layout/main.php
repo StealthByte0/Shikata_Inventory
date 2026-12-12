@@ -251,6 +251,8 @@ $v = fn($f) => '?v=' . @filemtime(BASE_PATH . '/public' . $f);
 <script src="/vendor/datatables/dataTables.min.js<?= $v('/vendor/datatables/dataTables.min.js') ?>"></script>
 <script src="/vendor/datatables/dataTables.bootstrap5.min.js<?= $v('/vendor/datatables/dataTables.bootstrap5.min.js') ?>"></script>
 <script src="/assets/atalaya-dt.js<?= $v('/assets/atalaya-dt.js') ?>"></script>
+<div id="shkAlcTxt" hidden><span data-k="donde">Dónde corre</span><span data-k="todos">Todos</span><span data-k="VMware">VMware</span><span data-k="fisicos">Físicos</span><span data-k="GCP">GCP</span><span data-k="otra">Otra virtual</span><span data-k="sindato">Sin dato</span><span data-k="datacenter">Datacenter</span><span data-k="sitio">Sitio</span><span data-k="ambgcp">Ambiente GCP</span><span data-k="proyecto">Proyecto de GCP</span><span data-k="proyectos">Todos los proyectos</span><span data-k="ambiente">Ambiente</span><span data-k="enalcance">servidor(es) en el alcance</span><span data-k="marcar">Marcar los del alcance</span><span data-k="limpiar">Quitar filtro</span><span data-k="ayuda">Elige dónde correr: VMware por datacenter, físicos o GCP</span><span data-k="cargando">Cargando alcance…</span><span data-k="desmarcados">marcas quitadas al cambiar el alcance</span></div>
+<script src="/assets/shikata-alcance.js<?= $v('/assets/shikata-alcance.js') ?>"></script>
 <script src="/assets/atalaya.js<?= $v('/assets/atalaya.js') ?>"></script>
 <script>window.ATL_TOUR_USUARIO = <?= json_encode((string) ($yo['id'] ?? '0')) ?>;</script>
 <script src="/assets/shikata-graficas.js<?= $v('/assets/shikata-graficas.js') ?>"></script>

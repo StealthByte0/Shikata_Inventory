@@ -147,7 +147,7 @@ $tabs = ['resumen' => ['Resumen', 'pie-chart'], 'vmware' => ['VMware', 'hdd-netw
   <table class="table table-sm table-hover mb-0 small align-middle atl-dt atl-izq" data-pagina="50" id="tSrv">
     <thead class="table-light"><tr><th class="no-orden"><input type="checkbox" class="form-check-input" id="selTodas" aria-label="Marcar todos"></th><th>Servidor</th><th>Dónde está</th><th>Ambiente</th><th>De dónde sale</th><th>Entorno capturado</th></tr></thead>
     <tbody><?php foreach ($srv as $s): $a = $s['amb']; ?>
-      <tr data-amb="<?= e($a['clave'] ?? '-') ?>">
+      <tr data-sid="<?= (int) $s['id'] ?>" data-amb="<?= e($a['clave'] ?? '-') ?>">
         <td><input type="checkbox" class="form-check-input selS" value="<?= (int) $s['id'] ?>" aria-label="Marcar <?= e((string) $s['hostname']) ?>"></td>
         <td><b><?= e((string) $s['hostname']) ?></b><div class="text-body-secondary"><code class="small"><?= e((string) $s['ip_acceso']) ?></code></div></td>
         <td><?= $s['g_id'] ? '<i class="bi bi-cloud me-1"></i>' . e((string) $s['g_proyecto']) . ' <span class="badge text-bg-light border">' . e((string) $s['g_ambiente']) . '</span>' : ($s['vcenter_id'] ? '<i class="bi bi-hdd-network me-1"></i>' . e((string) $s['vcenter_nombre']) . ' <span class="text-body-secondary">· ' . e((string) $s['cluster']) . '</span>' : '<span class="text-body-secondary">' . e((string) ($s['sitio_ef'] ?: 'sin VMware/GCP')) . '</span>') ?></td>

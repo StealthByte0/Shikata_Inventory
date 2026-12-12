@@ -15,7 +15,7 @@ Eventos: solo los de VMs (creación, borrado, encendido/apagado, renombre, recon
 «eventos_desde», para saber QUIÉN hizo cada cambio y ver lo que pasó entre dos barridos.
 Permisos: los privilegios de la cuenta en la raíz y en cada datacenter; «extra» = todo lo que no sea de solo lectura.
 """
-import base64, http.cookiejar, ipaddress, json, os, socket, ssl, subprocess, sys, time, urllib.error, urllib.request
+import base64, functools, hashlib, http.client, http.cookiejar, ipaddress, json, os, socket, ssl, subprocess, sys, time, urllib.error, urllib.request
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
 
@@ -102,13 +102,42 @@ class Tunel:
             os.unlink(self.askpass)
 
 
+class HuellaDistinta(Exception):
+    pass
+
+
+class _ConexionFijada(http.client.HTTPSConnection):
+    """HTTPS que revisa la huella SHA-256 del certificado en la MISMA conexión que lleva los datos (sin hueco entre revisar y usar)."""
+    def __init__(self, *a, vc=None, **kw):
+        super().__init__(*a, **kw); self._vc = vc
+
+    def connect(self):
+        super().connect()
+        h = hashlib.sha256(self.sock.getpeercert(binary_form=True) or b'').hexdigest()
+        self._vc.huella_vista = h
+        if self._vc.huella and h != self._vc.huella:
+            self.sock.close()
+            raise HuellaDistinta(f'el certificado del vCenter NO es el registrado (huella {h[:16]}…, esperada {self._vc.huella[:16]}…). '
+                                 'Puede ser otro equipo ocupando el puerto o un certificado renovado: si lo renovaron, en Conexiones marca «Olvidar huella» y vuelve a probar.')
+
+
+class _HandlerFijado(urllib.request.HTTPSHandler):
+    def __init__(self, ctx, vc):
+        super().__init__(context=ctx); self._vc = vc
+
+    def https_open(self, req):
+        return self.do_open(functools.partial(_ConexionFijada, vc=self._vc), req, context=self._context)
+
+
 class VC:
-    def __init__(self, host, port, verificar):
+    def __init__(self, host, port, verificar, huella=None):
         ctx = ssl.create_default_context()
         if not verificar:
             ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
         self.base = f'https://{host}:{port}'
-        self.op = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ctx),
+        self.huella = (huella or '').replace(':', '').lower() or None   # SHA-256 del certificado fijado (vacío = se fija en el primer barrido)
+        self.huella_vista = None
+        self.op = urllib.request.build_opener(_HandlerFijado(ctx, self),
                                               urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
     def soap(self, body, timeout=300):
@@ -242,12 +271,12 @@ def main():
         host, port = cfg['host'], int(cfg.get('puerto') or 443)
         if cfg.get('bastion'):
             tunel = Tunel(cfg['bastion'], host, port, cfg.get('known_hosts') or os.devnull, cfg.get('tmp') or '/tmp')
-            vc = VC('127.0.0.1', tunel.port, False)  # por túnel el certificado no corresponde a 127.0.0.1
+            vc = VC('127.0.0.1', tunel.port, False, cfg.get('huella'))  # por túnel el nombre no corresponde a 127.0.0.1, pero la huella sí
         else:
-            vc = VC(host, port, bool(cfg.get('verificar_tls')))
+            vc = VC(host, port, bool(cfg.get('verificar_tls')), cfg.get('huella'))
         vc.iniciar(cfg['usuario'], cfg['password'])
         if cfg.get('solo_probar'):
-            vc.cerrar(); salir(True, version=vc.version, vms=[])
+            vc.cerrar(); salir(True, version=vc.version, vms=[], huella=vc.huella_vista)
         # nombres de hosts ESXi y su cluster
         hv = vc.vista(vc.root, 'HostSystem')
         hosts = {mo: (txt(p.get('name')), p.get('parent')) for mo, p in vc.objetos(hv, 'HostSystem', ['name', 'parent'])}
@@ -285,10 +314,12 @@ def main():
             try: eventos = vc.eventos(cfg['eventos_desde'])
             except Exception as e: eventos_error = str(e)[:300]
         vc.cerrar()
-        salir(True, version=vc.version, vms=vms, eventos=eventos, eventos_error=eventos_error, permisos=permisos)
+        salir(True, version=vc.version, vms=vms, eventos=eventos, eventos_error=eventos_error, permisos=permisos, huella=vc.huella_vista)
     except SystemExit:
         raise
     except Exception as e:
+        r = getattr(e, 'reason', None)
+        if isinstance(e, HuellaDistinta) or isinstance(r, HuellaDistinta): salir(False, error=str(r or e), huella_distinta=True)
         salir(False, error=str(e))
     finally:
         if tunel: tunel.cerrar()

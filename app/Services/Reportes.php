@@ -49,7 +49,7 @@ class Reportes
     public static function nombreArchivo(string $tipo, int $cuenta): string
     {
         $cta = preg_replace('/[^a-z0-9]+/', '_', strtolower(iconv('UTF-8', 'ASCII//TRANSLIT', DB::val('SELECT nombre FROM cuentas WHERE id = ?', [$cuenta]) ?? '')));
-        return 'atalaya_' . trim($cta, '_') . '_' . str_replace('-', '_', $tipo) . '_' . date('Ymd_Hi') . '.xlsx';
+        return 'shikata_' . trim($cta, '_') . '_' . str_replace('-', '_', $tipo) . '_' . date('Ymd_Hi') . '.xlsx';
     }
 
     private static function conteo(array $filas, int $col): array

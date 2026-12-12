@@ -5,12 +5,14 @@ entrada.json:
   {"titulo", "subtitulo", "cuenta", "generado", "logo": ruta png,
    "resumen": [[etiqueta, valor, color?], ...],            # tarjetas de arriba
    "secciones": [{"titulo", "nota", "columnas": [[nombre, ancho_relativo], ...],
-                  "filas": [[celda, ...], ...]}]}           # celda = texto o {"t": texto, "c": color}
+                  "filas": [[celda, ...], ...],             # celda = texto o {"t": texto, "c": color}
+                  "linea": {"series": [{"nombre", "pts": [["AAAA-MM-DD", valor, n], ...]}], "meta": 90}}]}   # gráfica opcional (%)
   color: danger | warning | success | info | primary | secondary
 """
 import json
 import os
 import sys
+from datetime import date
 
 from fpdf import FPDF
 from fpdf.enums import XPos, YPos
@@ -119,6 +121,8 @@ class Pdf(FPDF):
             self.set_text_color(*TENUE)
             self.multi_cell(0, 3.8, s["nota"], align="L", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
         self.ln(1)
+        if s.get("linea"):
+            self.linea(s["linea"])
         cols = s.get("columnas") or []
         filas = s.get("filas") or []
         if not cols:
@@ -178,6 +182,74 @@ class Pdf(FPDF):
             self.set_y(y + alto)
         self.cab = None
         self.ln(5)
+
+    SERIE = [(37, 99, 235), (234, 88, 12), (22, 163, 74), (147, 51, 234), (219, 39, 119)]
+
+    def linea(self, g):
+        """Gráfica de líneas de % por fecha (tendencia). Eje Y de un múltiplo de 10 bajo el mínimo hasta 100; línea punteada en la meta."""
+        series = [x for x in (g.get("series") or []) if x.get("pts")]
+        if not series:
+            self.set_font("dv", "", 8)
+            self.set_text_color(*TENUE)
+            self.cell(0, 6, "Sin mediciones todavía.", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+            return
+        alto, izq, abajo = 62, 12, 7
+        if self.get_y() + alto + 12 > self.h - 14:
+            self.add_page()
+        x0, y0, w, h = 10 + izq, self.get_y() + 2, self.w - 20 - izq - 4, alto - abajo
+        dia = lambda f: date.fromisoformat(f[:10]).toordinal()
+        fechas = sorted({p[0][:10] for x in series for p in x["pts"]})
+        vals = [float(p[1]) for x in series for p in x["pts"]] + ([float(g["meta"])] if g.get("meta") else [])
+        lo = max(0, int((min(vals) - 5) // 10 * 10)); hi = 100
+        t0, t1 = dia(fechas[0]), dia(fechas[-1])
+        X = lambda f: x0 + w / 2 if t0 == t1 else x0 + (dia(f) - t0) / (t1 - t0) * w
+        Y = lambda v: y0 + h - (float(v) - lo) / (hi - lo) * h
+        self.set_font("dv", "", 6.5)
+        for i in range(5):
+            v = lo + (hi - lo) * i / 4
+            self.set_draw_color(*(LINEA if i else TENUE))
+            self.set_line_width(0.15)
+            self.line(x0, Y(v), x0 + w, Y(v))
+            self.set_text_color(*TENUE)
+            self.set_xy(10, Y(v) - 1.8)
+            self.cell(izq - 1, 3.6, f"{v:.0f} %", align="R")
+        if g.get("meta"):
+            self.set_draw_color(22, 163, 74)
+            self.set_dash_pattern(dash=1.2, gap=1)
+            self.line(x0, Y(g["meta"]), x0 + w, Y(g["meta"]))
+            self.set_dash_pattern()
+        for f in ([fechas[0]] + ([fechas[len(fechas) // 2]] if len(fechas) > 2 else []) + ([fechas[-1]] if len(fechas) > 1 else [])):
+            self.set_xy(X(f) - 10, y0 + h + 1)
+            self.cell(20, 3.5, f[8:10] + "/" + f[5:7] + "/" + f[2:4], align="C")
+        for k, x in enumerate(series):
+            c = self.SERIE[k % len(self.SERIE)]
+            self.set_draw_color(*c)
+            self.set_fill_color(*c)
+            self.set_line_width(0.5)
+            pts = sorted(x["pts"], key=lambda p: p[0])
+            for a, b in zip(pts, pts[1:]):
+                self.line(X(a[0][:10]), Y(a[1]), X(b[0][:10]), Y(b[1]))
+            for p in pts if len(pts) <= 60 else pts[-1:]:
+                self.ellipse(X(p[0][:10]) - 0.7, Y(p[1]) - 0.7, 1.4, 1.4, style="F")
+            u = pts[-1]
+            self.set_font("dv", "B", 6.5)
+            self.set_text_color(*c)
+            self.set_xy(min(X(u[0][:10]) + 1, x0 + w - 12), Y(u[1]) - 4.2)
+            self.cell(12, 3.5, f"{float(u[1]):.1f} %")
+        self.set_line_width(0.2)
+        # leyenda
+        self.set_xy(x0, y0 + alto - 1)
+        for k, x in enumerate(series):
+            c = self.SERIE[k % len(self.SERIE)]
+            self.set_fill_color(*c)
+            self.rect(self.get_x(), self.get_y() + 1, 2.5, 2.5, style="F")
+            self.set_x(self.get_x() + 3.5)
+            self.set_font("dv", "", 7)
+            self.set_text_color(*TINTA)
+            u = x["pts"][-1]
+            txt = f"{x['nombre']}  {float(u[1]):.1f} % ({u[2]} servidor(es) medidos)"
+            self.cell(self.get_string_width(txt) + 6, 4.5, txt)
+        self.set_y(y0 + alto + 5)
 
 
 def main():

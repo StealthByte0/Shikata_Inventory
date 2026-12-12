@@ -100,6 +100,26 @@ class GruposApp
         return $r;
     }
 
+    /**
+     * Tendencia del % del grupo por estándar. En cada día en que se midió algún miembro, el promedio de la ÚLTIMA medición válida
+     * de cada servidor hasta ese día (así el % no brinca porque un día se midió solo un servidor).
+     * @return array<int, array{0:string,1:float,2:int}[]> estandar_id => [[AAAA-MM-DD, % promedio, servidores con medición], …]
+     */
+    public static function tendencia(int $cuenta, array $ids, int $dias = 365): array
+    {
+        if (!$ids) return [];
+        $desde = date('Y-m-d', strtotime("-$dias days"));
+        $out = []; $ult = []; $pts = [];
+        foreach (DB::all("SELECT servidor_id, estandar_id, pct, substr(fecha, 1, 10) d FROM csd_mediciones WHERE cuenta_id = ? AND estado = 'ok' AND pct IS NOT NULL
+                          AND estandar_id IS NOT NULL AND servidor_id IN (" . self::inList($ids) . ') ORDER BY estandar_id, fecha, id', [$cuenta]) as $r) {
+            $e = (int) $r['estandar_id'];
+            $ult[$e][(int) $r['servidor_id']] = (float) $r['pct'];
+            $pts[$e][$r['d']] = [$r['d'], round(array_sum($ult[$e]) / count($ult[$e]), 1), count($ult[$e])];
+        }
+        foreach ($pts as $e => $p) { ksort($p); if ($p = array_values(array_filter($p, fn($x) => $x[0] >= $desde))) $out[$e] = $p; }
+        return $out;
+    }
+
     /** Avisos de seguridad (CVE) del grupo: uno por aviso, con en cuántos y cuáles servidores está */
     public static function vulnerabilidades(array $m, array $hosts): array
     {
@@ -275,6 +295,10 @@ class GruposApp
                 ['Control' => 'texto', 'Cuántos' => 'num']);
         }
 
+        $ten = [];
+        foreach (self::tendencia($cuenta, $ids) as $e => $pts) foreach ($pts as [$d, $p, $n]) $ten[] = [$est[$e]['nombre'] ?? "Estándar $e", $d, $p, $n];
+        $x->hoja('Tendencia', ['Estándar', 'Fecha', '% promedio del grupo', 'Servidores con medición'], $ten, ['% promedio del grupo' => 'num1', 'Servidores con medición' => 'num']);
+
         $x->hoja('Software', ['Categoría', 'Producto', 'Versión', 'Servidores', 'Cuántos', 'Estado', 'Puertos'],
             array_map(fn($p) => [$p['categoria'], $p['producto'], $p['version'], implode(', ', $p['srv']), count($p['srv']),
                 implode(', ', array_map(fn($k, $n) => "$k ($n)", array_keys($p['estados']), $p['estados'])), implode(' ', array_keys($p['puertos']))], self::software($m, $hosts)),
@@ -282,9 +306,56 @@ class GruposApp
         return $x;
     }
 
-    public static function nombreArchivo(array $g): string
+    public static function nombreArchivo(array $g, string $ext = 'xlsx'): string
     {
         $n = preg_replace('/[^a-z0-9]+/', '_', strtolower(iconv('UTF-8', 'ASCII//TRANSLIT', $g['nombre'])));
-        return 'shikata_grupo_' . trim($n, '_') . '_' . date('Ymd_Hi') . '.xlsx';
+        return 'shikata_grupo_' . trim($n, '_') . '_' . date('Ymd_Hi') . '.' . $ext;
+    }
+
+    /** Datos del PDF del grupo para bin/pdf_reporte.py (resumen, tendencia y las tablas principales; lo completo va en el Excel) */
+    public static function datosPdf(int $cuenta, array $g): array
+    {
+        $mi = self::miembros($cuenta, (int) $g['id']);
+        $ids = array_map(fn($s) => (int) $s['id'], $mi);
+        $hosts = array_column($mi, 'hostname', 'id');
+        $m = self::metricas($cuenta, $ids);
+        $res = self::resumir($ids, $m);
+        $est = array_column(Estandar::lista($cuenta), null, 'id');
+        $col = fn($p) => $p === null ? 'secondary' : ($p >= 90 ? 'success' : ($p >= 80 ? 'warning' : 'danger'));
+        $sev = ['Critical' => ['Crítico', 'danger'], 'Important' => ['Importante', 'warning'], 'Moderate' => ['Moderado', 'info'], 'Low' => ['Bajo', 'secondary']];
+        $nProd = count(array_filter($mi, fn($s) => $s['prod']));
+        $r = ['titulo' => 'Grupo de aplicación · ' . $g['nombre'],
+              'subtitulo' => count($mi) . ' servidor(es)' . ($g['responsable'] ? ' · responsable ' . $g['responsable'] : '') . ($g['criticidad'] ? ' · criticidad ' . $g['criticidad'] : ''),
+              'resumen' => [['Servidores', count($mi), 'primary'], ['De producción', $nProd, $nProd ? 'danger' : 'secondary']], 'secciones' => []];
+        foreach (array_slice($res['csd'], 0, 2, true) as $e => $c) $r['resumen'][] = [mb_strimwidth($est[$e]['nombre'] ?? "Estándar $e", 0, 26, '…'), $c['prom'] . ' %', $col($c['prom'])];
+        array_push($r['resumen'], ['Avisos críticos (CVE)', $res['cve']['criticos'], $res['cve']['criticos'] ? 'danger' : 'success'],
+            ['Avisos importantes (CVE)', $res['cve']['importantes'], $res['cve']['importantes'] ? 'warning' : 'success']);
+        if ($res['sal']['crit'] && count($r['resumen']) < 6) $r['resumen'][] = ['Healthcheck CRIT', $res['sal']['crit'], 'danger'];
+        $ten = self::tendencia($cuenta, $ids);
+        $r['secciones'][] = ['titulo' => 'Tendencia del cumplimiento', 'nota' => 'En cada fecha en que se midió algún servidor del grupo: promedio de la última medición válida de cada servidor hasta ese día (12 meses). La línea verde punteada es la meta (90 %).',
+            'linea' => ['meta' => 90, 'series' => array_map(fn($e, $p) => ['nombre' => $est[$e]['nombre'] ?? "Estándar $e", 'pts' => $p], array_keys($ten), $ten)]];
+        $cols = [['Servidor', 16], ['Rol', 8], ['IP', 9], ['Sistema operativo', 16], ['Ambiente', 8]];
+        foreach ($res['csd'] as $e => $_) $cols[] = [($est[$e]['nombre'] ?? "Estándar $e") . ' %', 9];
+        array_push($cols, ['CVE crít. / imp.', 8], ['Healthcheck', 8], ['Con root', 6]);
+        $r['secciones'][] = ['titulo' => 'Servidores', 'columnas' => $cols, 'filas' => array_map(function ($s) use ($m, $res, $col) {
+            $q = $m[$s['id']];
+            $f = [$s['hostname'] . ($s['prod'] ? ' (PROD)' : ''), (string) $s['rol'], (string) $s['ip_acceso'], (string) $s['so'], (string) $s['ambiente']];
+            foreach ($res['csd'] as $e => $_) $f[] = isset($q['csd'][$e]) ? ['t' => $q['csd'][$e]['pct'] . ' %', 'c' => $col((float) $q['csd'][$e]['pct'])] : '—';
+            $f[] = $q['cve'] ? "{$q['cve']['criticos']} / {$q['cve']['importantes']}" : '—';
+            $f[] = $q['sal'] ? ['t' => (string) $q['sal']['peor'], 'c' => ['CRIT' => 'danger', 'WARN' => 'warning', 'OK' => 'success'][$q['sal']['peor']] ?? 'secondary'] : '—';
+            $f[] = $q['acc'] ? (string) $q['acc']['root_total'] : '—';
+            return $f;
+        }, $mi)];
+        $vul = array_slice(self::vulnerabilidades($m, $hosts), 0, 40);
+        $r['secciones'][] = ['titulo' => 'Vulnerabilidades más graves', 'nota' => 'Hasta 40 avisos, del más grave al menos grave; la lista completa va en el reporte Excel.',
+            'columnas' => [['Aviso', 9], ['Severidad', 7], ['Título', 30], ['CVSS', 4], ['Servidores', 28], ['#', 3]],
+            'filas' => array_map(fn($v) => [$v['aviso'], ['t' => $sev[$v['severidad']][0] ?? $v['severidad'], 'c' => $sev[$v['severidad']][1] ?? 'secondary'], $v['titulo'], $v['cvss'] ?: '', implode(', ', $v['srv']), count($v['srv'])], $vul)];
+        foreach (array_slice($res['csd'], 0, 2, true) as $e => $_) {
+            $fal = array_slice(self::controlesFallidos($m, $e, $hosts), 0, 40);
+            $r['secciones'][] = ['titulo' => 'Controles que fallan · ' . ($est[$e]['nombre'] ?? "Estándar $e"), 'nota' => 'Hasta 40, primero los que fallan en más servidores.',
+                'columnas' => [['Control', 9], ['Título', 32], ['Esperado', 18], ['Servidores donde falla', 28], ['#', 3]],
+                'filas' => array_map(fn($c) => [$c['control'], $c['titulo'], (string) $c['esperado'], implode(', ', $c['srv']), count($c['srv'])], $fal)];
+        }
+        return $r;
     }
 }
