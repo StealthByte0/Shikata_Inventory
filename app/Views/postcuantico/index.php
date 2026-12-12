@@ -35,7 +35,7 @@ $qs = fn($x) => '/postcuantico' . ($x ? '?f=' . $x : '');
 </div>
 
 <div class="row g-3 mb-3">
-  <div class="col-xl-4"><div class="atl-card h-100"><div class="card-header"><i class="bi bi-pie-chart me-2"></i>Cómo está la flota</div><div class="p-3" id="gNiv"></div></div></div>
+  <div class="col-xl-4"><div class="atl-card h-100"><div class="card-header"><i class="bi bi-pie-chart me-2"></i>Cómo está la flota</div><div class="p-3"><div id="gNiv"></div><span id="txtHib" hidden>híbrido</span></div></div></div>
   <div class="col-xl-4"><div class="atl-card h-100"><div class="card-header"><i class="bi bi-bar-chart me-2"></i>Versión de OpenSSH</div><div class="p-3" id="gVer"></div></div></div>
   <div class="col-xl-4"><div class="atl-card h-100"><div class="card-header"><i class="bi bi-exclamation-octagon me-2"></i>Algoritmos débiles más comunes</div><div class="p-3" id="gDeb"></div></div></div>
 </div>
@@ -98,7 +98,10 @@ $qs = fn($x) => '/postcuantico' . ($x ? '?f=' . $x : '');
 <script>
 (() => {
   const el = id => document.getElementById(id), esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-  SG.montar(el('gNiv'), 'tramos', {titulo: 'Servidores por nivel', vacio: 'Marca servidores y dale «Revisar».', segs: [
+  // Dona: el centro dice qué % ya negocia híbrido postcuántico; al pasar el mouse, cada segmento
+  <?php $totPq = $n['hibrido'] + $n['clasico'] + $n['error']; ?>
+  SG.montar(el('gNiv'), 'dona', {titulo: 'Servidores por nivel', vacio: 'Marca servidores y dale «Revisar».',
+    centro: {valor: '<?= $totPq ? round($n['hibrido'] / $totPq * 100) : 0 ?> %', texto: el('txtHib').textContent}, items: [
     {label: 'Híbrido postcuántico', value: <?= $n['hibrido'] ?>, color: 'var(--sg-ok)', href: '/postcuantico?f=hibrido'},
     {label: 'Solo clásico', value: <?= $n['clasico'] ?>, color: 'var(--sg-warn)', href: '/postcuantico?f=clasico'},
     {label: 'Sin respuesta', value: <?= $n['error'] ?>, color: 'var(--sg-neutro)', href: '/postcuantico?f=error'}]});

@@ -636,3 +636,19 @@ CREATE TABLE IF NOT EXISTS dep_flujos (
     UNIQUE (cuenta_id, servidor_id, dir, puerto_local, ip_remota, puerto_remoto)
 );
 CREATE INDEX IF NOT EXISTS ix_dep_flujos_ip ON dep_flujos (cuenta_id, ip_remota);
+-- Nombre que un operador le da a un puerto (manda sobre lo descubierto); gestion = 1 lo oculta con SSH/monitoreo/agentes
+CREATE TABLE IF NOT EXISTS dep_puertos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cuenta_id INTEGER NOT NULL REFERENCES cuentas(id) ON DELETE CASCADE,
+    puerto INTEGER NOT NULL, nombre TEXT NOT NULL, gestion INTEGER NOT NULL DEFAULT 0, nota TEXT,
+    usuario TEXT, fecha TEXT DEFAULT (datetime('now','localtime')),
+    UNIQUE (cuenta_id, puerto)
+);
+-- Hallazgos revisados y aceptados (cruce PROD/no PROD, protocolo en claro, red fuera del inventario) con su motivo
+CREATE TABLE IF NOT EXISTS dep_aceptados (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cuenta_id INTEGER NOT NULL REFERENCES cuentas(id) ON DELETE CASCADE,
+    clave TEXT NOT NULL, tipo TEXT NOT NULL, titulo TEXT, motivo TEXT NOT NULL,
+    usuario TEXT, fecha TEXT DEFAULT (datetime('now','localtime')),
+    UNIQUE (cuenta_id, clave)
+);

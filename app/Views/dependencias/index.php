@@ -30,12 +30,12 @@ $pulsoDep = [
     'sub' => I18n::t('descubiertas por día · 30 días'), 'delta' => ['v' => array_sum(array_slice($pan['nuevas'], -7)), 'texto' => 'nuevas en 7 días', 'bueno' => 'neutro']],
   'kSer' => ['titulo' => 'Servicios en uso', 'icono' => 'hdd-network', 'valor' => $pan['servicios'], 'estado' => 'info',
     'sub' => ($s0 ? I18n::t('el más usado:') . ' ' . $s0['label'] . ' · ' . $s0['value'] . ' ' . I18n::t('clientes') : '') . ($pan['sinNombre'] ? ' · +' . number_format($pan['sinNombre']) . ' ' . I18n::t('puertos sin identificar') : '')],
-  'kExt' => ['titulo' => 'Fuera del inventario', 'icono' => 'question-diamond', 'valor' => $pan['ext'], 'anillo' => $nFl ? round($pan['conExt'] / $nFl * 100) : 0,
+  'kExt' => ['titulo' => 'Fuera del inventario', 'icono' => 'question-diamond', 'href' => '/dependencias/hallazgos#ext', 'valor' => $pan['ext'], 'anillo' => $nFl ? round($pan['conExt'] / $nFl * 100) : 0,
     'estado' => $pan['ext'] ? 'warn' : 'ok', 'estadoTxt' => $pan['ext'] ? 'Revisa si deben darse de alta en el inventario' : 'Todo está en el inventario',
     'sub' => 'IP · ' . $pan['redes'] . ' ' . I18n::t('redes') . ' · ' . ($nFl ? round($pan['conExt'] / $nFl * 100) : 0) . ' % ' . I18n::t('de los flujos')],
   'kCru' => ['titulo' => 'PROD ↔ no PROD', 'icono' => 'sign-intersection', 'valor' => $nCru, 'estado' => $nCru ? 'crit' : 'ok',
     'estadoTxt' => $nCru ? 'Hay conexiones entre producción y no producción' : 'Sin conexiones entre producción y no producción',
-    'sub' => I18n::t($nCru ? 'conexiones que cruzan producción y no producción' : 'nada cruza entre producción y no producción'), 'href' => '#dCruces'],
+    'sub' => I18n::t($nCru ? 'conexiones que cruzan producción y no producción' : 'nada cruza entre producción y no producción'), 'href' => '/dependencias/hallazgos#cruces'],
   'kMas' => ['titulo' => 'De quién más se depende', 'icono' => 'bullseye', 'valor' => $pan['masDep']['n'] ?? null, 'estado' => 'info',
     'sub' => $pan['masDep'] ? $pan['masDep']['l'] . ' · ' . I18n::t('clientes distintos') : '', 'href' => $pan['masDep'] && str_starts_with($pan['masDep']['id'], 's') ? '/dependencias/servidor?id=' . (int) substr($pan['masDep']['id'], 1) : null],
 ];
@@ -76,12 +76,7 @@ require __DIR__ . '/_grafo.php';
     <div class="atl-card flex-grow-1"><?= $cardD('kMasTop', 'bullseye', 'De quién más se depende', 'si se cae, le pega a más') ?><div class="p-3"><div id="kMasTop"></div></div></div>
   </div>
 </div>
-<?php if ($pan['cruces']): ?>
-<div class="atl-card mt-3 border-danger" id="dCruces"><div class="card-header text-danger"><i class="bi bi-sign-intersection me-2"></i>Conexiones entre producción y no producción <small class="text-body-secondary fw-normal ms-1"><?= count($pan['cruces']) ?></small></div>
-  <table class="table table-sm small mb-0 align-middle"><thead class="table-light"><tr><th>Origen (cliente)</th><th></th><th>Destino (servicio)</th><th>Puerto</th><th>Servicio</th><th class="text-end">Fotos</th></tr></thead><tbody>
-  <?php foreach (array_slice($pan['cruces'], 0, 50) as $x): ?><tr><td class="fw-semibold"><?= e($x['o_nombre']) ?></td><td><i class="bi bi-arrow-right"></i></td><td class="fw-semibold"><?= e($x['d_nombre']) ?></td><td><code><?= (int) $x['puerto'] ?></code></td><td><?= e($x['servicio']) ?></td><td class="text-end"><?= (int) $x['vistas'] ?></td></tr><?php endforeach ?>
-  </tbody></table></div>
-<?php endif ?>
+
 </div>
 <?php ob_start() ?>
 <script>

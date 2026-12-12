@@ -23,7 +23,7 @@ $qs = fn(array $x) => '/salud?' . http_build_query(array_filter($x + ['f' => $f,
 
 <div class="row g-3 mb-3">
   <div class="col-xl-4"><div class="atl-card h-100"><div class="card-header"><i class="bi bi-pie-chart me-2"></i>Cómo están los servidores</div>
-    <div class="p-3"><div id="gEst"></div>
+    <div class="p-3"><div id="gEst"></div><span id="txtSano" hidden>bien</span>
       <?php if ($sinSudo): ?><div class="small text-body-secondary mt-3"><i class="bi bi-info-circle me-1"></i><?= $sinSudo ?> se revisaron sin sudo: lo que necesita root (mensajes del kernel, estado del cluster) puede salir «sin permiso».</div><?php endif ?>
       <?php if ($nuevos): ?>
         <div class="mt-3 small"><div class="fw-semibold text-danger mb-1"><i class="bi bi-lightning-charge-fill me-1"></i><?= count($nuevos) ?> crítico(s) nuevo(s) desde el healthcheck anterior</div>
@@ -78,7 +78,9 @@ $qs = fn(array $x) => '/salud?' . http_build_query(array_filter($x + ['f' => $f,
 <script>
 (() => {
   const el = id => document.getElementById(id);
-  SG.montar(el('gEst'), 'tramos', {titulo: 'Servidores por estado', vacio: 'Marca servidores y dale «Revisar salud».', segs: [
+  <?php $totS = $n['CRIT'] + $n['WARN'] + $n['OK'] + $n['ERROR']; ?>
+  SG.montar(el('gEst'), 'dona', {titulo: 'Servidores por estado', vacio: 'Marca servidores y dale «Revisar salud».',
+    centro: {valor: '<?= $totS ? round($n['OK'] / $totS * 100) : 0 ?> %', texto: document.getElementById('txtSano').textContent}, items: [
     {label: 'Crítico', value: <?= $n['CRIT'] ?>, color: 'var(--sg-crit)', href: '/salud?f=CRIT'}, {label: 'Advertencia', value: <?= $n['WARN'] ?>, color: 'var(--sg-warn)', href: '/salud?f=WARN'},
     {label: 'Bien', value: <?= $n['OK'] ?>, color: 'var(--sg-ok)', href: '/salud?f=OK'}, {label: 'Sin respuesta', value: <?= $n['ERROR'] ?>, color: 'var(--sg-neutro)', href: '/salud?f=ERROR'}]});
   SG.montar(el('gRev'), 'barrasH', {titulo: 'Revisiones con problemas', serie: 'Servidores', vacio: 'Sin críticos ni advertencias (o aún no hay healthchecks).',

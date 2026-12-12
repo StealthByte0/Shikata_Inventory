@@ -67,6 +67,59 @@ class DependenciasController extends Controller
             'hist' => DB::all('SELECT * FROM dep_escaneos WHERE cuenta_id = ? AND servidor_id = ? ORDER BY id DESC LIMIT 10', [$cuenta, $sid])]);
     }
 
+    /** Hallazgos: cruces PROD ↔ no PROD, protocolos en claro, fuera del inventario, puertos sin identificar y lo nuevo */
+    public function hallazgos(): void
+    {
+        $cuenta = Cuenta::id(); $gest = (bool) $this->input('gestion');
+        $this->render('dependencias/hallazgos', ['titulo' => 'Dependencias · hallazgos', 'h' => Dependencias::hallazgos($cuenta, $gest), 'gest' => $gest]);
+    }
+
+    /** Nombrar un puerto (catálogo de la cuenta) o quitarle el nombre */
+    public function puerto(): void
+    {
+        $cuenta = Cuenta::id(); $p = (int) $this->input('puerto');
+        if ($p < 1 || $p > 65535) { flash('Puerto inválido.', 'error'); $this->redirect('/dependencias/hallazgos'); }
+        if ($this->input('quitar')) {
+            DB::run('DELETE FROM dep_puertos WHERE cuenta_id = ? AND puerto = ?', [$cuenta, $p]);
+            Auth::evento('dep_puerto', "Quitó el nombre del puerto $p");
+            flash("El puerto $p vuelve a nombrarse solo.", 'success');
+        } else {
+            $nom = trim(mb_substr((string) $this->input('nombre', ''), 0, 80));
+            if ($nom === '') { flash('Escribe el nombre del servicio.', 'error'); $this->redirect('/dependencias/hallazgos#puertos'); }
+            $g = $this->input('gestion_p') ? 1 : 0; $nota = trim(mb_substr((string) $this->input('nota', ''), 0, 300)) ?: null;
+            DB::run('INSERT INTO dep_puertos (cuenta_id, puerto, nombre, gestion, nota, usuario) VALUES (?,?,?,?,?,?)
+                     ON CONFLICT (cuenta_id, puerto) DO UPDATE SET nombre = excluded.nombre, gestion = excluded.gestion, nota = excluded.nota, usuario = excluded.usuario, fecha = datetime(\'now\',\'localtime\')',
+                [$cuenta, $p, $nom, $g, $nota, Auth::usuario()['usuario'] ?? null]);
+            Auth::evento('dep_puerto', "Puerto $p = «{$nom}»" . ($g ? ' (gestión)' : ''));
+            flash("Listo: el puerto $p ahora se llama «{$nom}».", 'success');
+        }
+        $this->redirect('/dependencias/hallazgos#puertos');
+    }
+
+    /** Aceptar un hallazgo con su motivo, o quitar la aceptación */
+    public function aceptar(): void
+    {
+        $cuenta = Cuenta::id(); $clave = (string) $this->input('clave', '');
+        $tipo = strtok($clave, ':');
+        if (!in_array($tipo, ['cruce', 'claro', 'ext'], true) || strlen($clave) > 200) { flash('Hallazgo inválido.', 'error'); $this->redirect('/dependencias/hallazgos'); }
+        $ancla = ['cruce' => 'cruces', 'claro' => 'claro', 'ext' => 'ext'][$tipo];
+        if ($this->input('quitar')) {
+            DB::run('DELETE FROM dep_aceptados WHERE cuenta_id = ? AND clave = ?', [$cuenta, $clave]);
+            Auth::evento('dep_aceptado', "Quitó la aceptación de $clave");
+            flash('Se quitó la aceptación: vuelve a contar como hallazgo.', 'success');
+        } else {
+            $motivo = trim(mb_substr((string) $this->input('motivo', ''), 0, 500));
+            if (mb_strlen($motivo) < 5) { flash('Escribe el motivo (por qué es aceptable): queda en la bitácora.', 'error'); $this->redirect("/dependencias/hallazgos#$ancla"); }
+            $titulo = trim(mb_substr((string) $this->input('titulo', ''), 0, 200)) ?: null;
+            DB::run('INSERT INTO dep_aceptados (cuenta_id, clave, tipo, titulo, motivo, usuario) VALUES (?,?,?,?,?,?)
+                     ON CONFLICT (cuenta_id, clave) DO UPDATE SET motivo = excluded.motivo, titulo = excluded.titulo, usuario = excluded.usuario, fecha = datetime(\'now\',\'localtime\')',
+                [$cuenta, $clave, $tipo, $titulo, $motivo, Auth::usuario()['usuario'] ?? null]);
+            Auth::evento('dep_aceptado', "Aceptó " . ($titulo ?? $clave) . ": $motivo");
+            flash('Aceptado: ya no cuenta como hallazgo abierto.', 'success');
+        }
+        $this->redirect("/dependencias/hallazgos#$ancla");
+    }
+
     public function lanzar(): void
     {
         $cuenta = Cuenta::id();

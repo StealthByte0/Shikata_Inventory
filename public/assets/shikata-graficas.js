@@ -385,6 +385,21 @@
     if (ya) { box.nextElementSibling.remove(); box.hidden = false; b.classList.remove('active'); return; }
     box.insertAdjacentHTML('afterend', `<div class="sg-tablaw">${tabla(sg.tipo, sg.d)}</div>`); box.hidden = true; b.classList.add('active');
   });
-  document.addEventListener('DOMContentLoaded', () => contarTodo());
+  /* ---------- contadores .sg-kpi de todas las páginas ---------- */
+  // Toman el color de su ícono (acento, degradado y sombra) y su número cuenta hacia arriba al aparecer
+  const colorKpi = () => document.querySelectorAll('.sg-kpi').forEach(k => { const ic = k.querySelector('.ico'); if (ic) k.style.setProperty('--c', getComputedStyle(ic).color); });
+  function kpis() {
+    document.querySelectorAll('.sg-kpi:not([data-sg-k])').forEach(k => {
+      k.dataset.sgK = 1;
+      const v = k.querySelector('.v'); if (!v || v.children.length) return;
+      const m = /^\s*(\d{1,3}(?:,\d{3})*|\d+)(\.\d+)?(\s*%?)\s*$/.exec(v.textContent); if (!m) return;
+      v.dataset.sgCuenta = parseFloat((m[1] + (m[2] || '')).replace(/,/g, '')); v.dataset.sgDec = m[2] ? m[2].length - 1 : 0; v.dataset.sgSuf = m[3] || '';
+    });
+    colorKpi(); contarTodo();
+  }
+  document.addEventListener('DOMContentLoaded', () => {
+    kpis();
+    new MutationObserver(colorKpi).observe(document.documentElement, {attributes: true, attributeFilter: ['data-bs-theme']});
+  });
   window.SG = {montar, contar: contarTodo};
 })();

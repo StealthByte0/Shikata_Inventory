@@ -70,6 +70,9 @@ $r->get('/dependencias/servidor', 'DependenciasController@servidor');
 $r->get('/dependencias/corrida', 'DependenciasController@corrida');
 $r->get('/dependencias/progreso', 'DependenciasController@progreso');
 $r->post('/dependencias/lanzar', 'DependenciasController@lanzar');
+$r->get('/dependencias/hallazgos', 'DependenciasController@hallazgos');
+$r->post('/dependencias/puerto', 'DependenciasController@puerto');
+$r->post('/dependencias/aceptar', 'DependenciasController@aceptar');
 $r->get('/servidores', 'InventarioController@servidores');
 $r->get('/servidores/ver', 'InventarioController@ver');
 // Grupos de aplicación

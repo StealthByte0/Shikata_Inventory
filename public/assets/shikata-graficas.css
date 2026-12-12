@@ -59,8 +59,25 @@ a.sg-bh-f:hover { background:var(--bs-tertiary-bg); }
 .sg-tip-n { color:var(--sg-tinta2); margin-top:.2rem; }
 .sg-tablaw { max-height:260px; overflow:auto; }
 .sg-btn-tabla { border:0; background:none; color:var(--bs-secondary-color); padding:0 .25rem; } .sg-btn-tabla.active, .sg-btn-tabla:hover { color:var(--bs-primary); }
-.sg-kpi { display:flex; align-items:center; gap:.8rem; } .sg-kpi .v { font-size:1.6rem; font-weight:700; line-height:1; } .sg-kpi .t { font-size:.75rem; color:var(--sg-tinta2); }
-.sg-kpi i.ico { font-size:1.4rem; width:2.4rem; height:2.4rem; border-radius:10px; display:grid; place-items:center; background:var(--bs-primary-bg-subtle); color:var(--bs-primary); }
+.sg-kpi { display:flex; align-items:center; gap:.85rem; position:relative; height:100%; padding:.8rem .95rem; border-radius:.85rem; overflow:hidden;
+  background:linear-gradient(150deg, color-mix(in srgb, var(--c, var(--bs-primary)) 10%, var(--sg-sup)) 0%, var(--sg-sup) 70%);
+  border:1px solid color-mix(in srgb, var(--c, var(--bs-primary)) 20%, var(--bs-border-color)); transition:transform .18s, box-shadow .18s; }
+.sg-kpi::before { content:""; position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--c, var(--bs-primary)); }
+.sg-kpi .v { font-size:1.65rem; font-weight:800; line-height:1; letter-spacing:-.02em; color:var(--sg-tinta); font-variant-numeric:tabular-nums; }
+.sg-kpi .t { font-size:.75rem; color:var(--sg-tinta2); margin-top:.2rem; }
+.sg-kpi i.ico { flex:none; font-size:1.35rem; width:2.6rem; height:2.6rem; border-radius:12px; display:grid; place-items:center; background:var(--bs-primary-bg-subtle); color:var(--bs-primary);
+  box-shadow:0 6px 16px color-mix(in srgb, var(--c, var(--bs-primary)) 22%, transparent); }
+.row > [class*="col"] > a:has(> .sg-kpi) { display:block; height:100%; }
+a:hover > .sg-kpi { transform:translateY(-3px); box-shadow:0 12px 26px rgba(0,0,0,.1); }
+[data-bs-theme=dark] .sg-kpi { box-shadow:0 8px 22px rgba(0,0,0,.3); }
+[data-bs-theme=dark] .sg-kpi::before { box-shadow:0 0 12px var(--c, var(--bs-primary)); }
+[data-bs-theme=dark] .sg-kpi i.ico { box-shadow:0 0 18px color-mix(in srgb, var(--c, var(--bs-primary)) 35%, transparent); }
+/* tarjetas con gráfica en cualquier página: chip de color en el ícono del encabezado y se levantan un poco */
+.atl-card:has(.sg-listo) { transition:transform .18s, box-shadow .18s; }
+.atl-card:has(.sg-listo):hover { transform:translateY(-2px); box-shadow:0 10px 26px rgba(0,0,0,.08); }
+.atl-card:has(.sg-listo) > .card-header > i.bi:first-child, .atl-card:has(.sg-listo) > .card-header > span > i.bi:first-child { display:inline-grid; place-items:center; width:1.7rem; height:1.7rem; border-radius:.5rem; margin-right:.55rem !important;
+  background:color-mix(in srgb, var(--bs-primary) 12%, transparent); color:var(--bs-primary); font-size:.9rem; vertical-align:middle; }
+.sg-pantalla .atl-card:has(.sg-listo):hover, .sg-pantalla .atl-card:has(.sg-listo) { transform:none; }
 /* ---------- animaciones de entrada y detalles ---------- */
 .sg-traza { stroke-dasharray:1; stroke-dashoffset:1; animation:sgTraza 1.3s cubic-bezier(.3,.7,.2,1) forwards; }
 @keyframes sgTraza { to { stroke-dashoffset:0; } }
@@ -117,6 +134,10 @@ a.sg-mo:hover { transform:translateY(-3px); box-shadow:0 12px 28px rgba(0,0,0,.1
 .sg-fn { display:inline-block; width:.6rem; height:.6rem; border-radius:3px; margin-right:.4rem; vertical-align:baseline; }
 .sg-pers { display:inline-block; width:46px; height:6px; border-radius:6px; background:var(--sg-pista); margin-right:.45rem; vertical-align:middle; overflow:hidden; }
 .sg-pers i { display:block; height:100%; border-radius:6px; background:var(--sg-1); transform-origin:left; animation:sgCreceX .7s cubic-bezier(.2,.8,.2,1) both; }
+/* «Aceptar» de Hallazgos: botón que abre el campo del motivo */
+.dep-acep > summary { list-style:none; display:inline-block; } .dep-acep > summary::-webkit-details-marker { display:none; }
+.dep-acep[open] > summary { display:none; } .dep-acep form { min-width:16rem; }
+:target.atl-card { box-shadow:0 0 0 2px var(--bs-primary); transition:box-shadow .3s; }
 /* ---------- sankey ---------- */
 .sg-sk-c { font-size:10px; font-weight:700; letter-spacing:.07em; text-transform:uppercase; fill:var(--sg-tinta2); }
 .sg-sk-l { opacity:.34; transition:opacity .2s; animation:sgFlujoIn .9s ease-out both; }
@@ -136,7 +157,7 @@ a.sg-mo:hover { transform:translateY(-3px); box-shadow:0 12px 28px rgba(0,0,0,.1
   .sg-sk-l, .sg-sk-n,
   .sg-traza, .sg-area, .sg-pto, .sg-halo, .sg-col, .sg-arco, .sg-punta, .sg-barre, .sg-anillo-v, .sg-tramo > div, .sg-bh-p span, .sg-cob i { animation:none !important; }
   .sg-traza { stroke-dashoffset:0; } .sg-barre { stroke-dashoffset:0; }
-  .sg-mo, .sg-tablero .atl-card { transition:none; } a.sg-mo:hover, .sg-tablero .atl-card:hover { transform:none; }
+  .sg-mo, .sg-tablero .atl-card, .sg-kpi, .atl-card:has(.sg-listo) { transition:none; } a:hover > .sg-kpi, .atl-card:has(.sg-listo):hover { transform:none; } a.sg-mo:hover, .sg-tablero .atl-card:hover { transform:none; }
 }
 @media (forced-colors: active) { .sg-tramo > div, .sg-bh-p span { forced-color-adjust:none; } }
 

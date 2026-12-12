@@ -29,7 +29,7 @@ class Database
                      'servidor_id' => 'INTEGER', 'escaneo_res' => 'TEXT', 'escaneo_detalle' => 'TEXT', 'escaneo_en' => 'TEXT',
                      'marca' => 'TEXT', 'marca_tipo' => 'TEXT', 'marca_nota' => 'TEXT', 'marca_por' => 'TEXT', 'marca_en' => 'TEXT'],
                  'gcp_conexiones' => ['credencial_id' => 'INTEGER', 'escanear' => 'TEXT', 'cuenta_google' => 'TEXT', 'ca_pem' => 'TEXT'], 'clusters' => ['vips' => 'TEXT'], 'cambios_vmware' => ['usuario_vc' => 'TEXT', 'sello' => 'TEXT'], 'cambios_gcp' => ['sello' => 'TEXT'], 'app_bitacora' => ['sello' => 'TEXT'], 'app_usuarios' => ['notif_vistas_en' => 'TEXT', 'notif_limpias_en' => 'TEXT', 'origen' => "TEXT NOT NULL DEFAULT 'local'", 'sso_sub' => 'TEXT'],
-                 'vcenters' => ['permisos_total' => 'INTEGER', 'permisos_extra' => 'TEXT', 'permisos_en' => 'TEXT', 'eventos_hasta' => 'TEXT', 'eventos_error' => 'TEXT', 'huella_tls' => 'TEXT', 'huella_en' => 'TEXT'], 'cluster_nodos' => ['estado_nodo' => 'TEXT', 'funcion' => 'TEXT', 'ip' => 'TEXT', 'vips' => 'TEXT', 'servicios' => 'TEXT']] as $t => $cols) {
+                 'vcenters' => ['permisos_total' => 'INTEGER', 'permisos_extra' => 'TEXT', 'permisos_en' => 'TEXT', 'eventos_hasta' => 'TEXT', 'eventos_error' => 'TEXT', 'huella_tls' => 'TEXT', 'huella_en' => 'TEXT'], 'cluster_nodos' => ['estado_nodo' => 'TEXT', 'funcion' => 'TEXT', 'ip' => 'TEXT', 'vips' => 'TEXT', 'servicios' => 'TEXT'], 'dep_escaneos' => ['ips_locales' => 'TEXT']] as $t => $cols) {
             $hay = array_column($pdo->query("PRAGMA table_info($t)")->fetchAll(), 'name');
             foreach ($cols as $c => $tipo) if (!in_array($c, $hay, true)) $pdo->exec("ALTER TABLE $t ADD COLUMN $c $tipo");
         }

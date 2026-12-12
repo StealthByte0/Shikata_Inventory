@@ -29,6 +29,20 @@ class Dependencias
         9443 => ['HTTPS alterno', false], 9997 => ['Splunk reenvío', true], 10050 => ['Zabbix agente', true], 10051 => ['Zabbix servidor', true], 11211 => ['Memcached', false],
         27017 => ['MongoDB', false], 50000 => ['IBM Db2', false], 50001 => ['IBM Db2 (SSL)', false], 52311 => ['BigFix', true], 61616 => ['ActiveMQ', false],
     ];
+    /** Proceso que atiende el puerto → servicio, cuando el puerto no es conocido ni lo vio Software descubierto. [regex, nombre, gestión] */
+    public const PROCESOS = [
+        ['/^db2sysc/i', 'IBM Db2', false], ['/^(oracle|tnslsnr|ora_)/i', 'Oracle', false], ['/^gw(rd|\.sap)/i', 'SAP gateway', false],
+        ['/^(disp\+work|dw\.sap)/i', 'SAP dispatcher', false], ['/^icman/i', 'SAP ICM', false], ['/^ms\.sap/i', 'SAP message server', false],
+        ['/^(enq|en\.sap|enserver)/i', 'SAP enqueue', false], ['/^jstart/i', 'SAP Java', false], ['/^hdb/i', 'SAP HANA', false],
+        ['/^sapstartsrv/i', 'SAP start service', true], ['/^saphost/i', 'SAP Host Agent', true],
+        ['/^(httpd|apache2|nginx|lighttpd)/i', 'Servidor web', false], ['/^postgres/i', 'PostgreSQL', false], ['/^(mysqld|mariadbd)/i', 'MySQL / MariaDB', false],
+        ['/^mongod/i', 'MongoDB', false], ['/^redis/i', 'Redis', false], ['/^(nfsd|rpc\.mountd|rpc\.statd|rpcbind)/i', 'NFS', false], ['/^smbd/i', 'SMB / CIFS', false],
+        ['/^(slapd|ns-slapd)/i', 'LDAP', true], ['/^(named|unbound|dnsmasq)/i', 'DNS', true], ['/^(master|postfix|sendmail)/i', 'Correo (SMTP)', false],
+        ['/^(p_ctm|ctm)/i', 'Control-M', false], ['/^(beam\.smp|rabbitmq)/i', 'AMQP / RabbitMQ', false], ['/^(kafka)/i', 'Kafka', false],
+    ];
+    /** Puertos que viajan sin cifrar: se revisan en Hallazgos */
+    public const EN_CLARO = [21 => 'FTP', 23 => 'Telnet', 80 => 'HTTP', 110 => 'POP3', 143 => 'IMAP', 389 => 'LDAP', 512 => 'rexec', 513 => 'rlogin', 873 => 'rsync',
+        2375 => 'Docker (API sin TLS)', 5900 => 'VNC', 6379 => 'Redis', 8080 => 'HTTP alterno', 11211 => 'Memcached'];
     /** Procesos de agentes: lo que abren cuenta como gestión/monitoreo aunque el puerto no sea conocido */
     private const AGENTES = '/^(sshd?|besclient|splunkd|datadog|agent|trace-agent|process-agent|zabbix_agentd?|nrpe|snmpd|chronyd|ntpd|sssd.*|rsyslogd|auditd|qualys.*|falcon.*|tenable.*|nessus.*|cyberark.*|epm.*|nbdisco|bpcd|vnetd|tsm|dsmc.*|dsmcad|veeam.*|rhsmcertd|goferd|qpidd|osad|salt-minion|puppet|chef-client|node_exporter|telegraf|filebeat|metricbeat|fluentd?|td-agent|ccm.*|ds_agent|ir_agent|cbagentd|mfetp|mfeann|sentinel.*|taniumclient)$/i';
 
@@ -63,15 +77,30 @@ class Dependencias
     public const MUESTRAS = [3 => '3 fotos (≈1 min)', 6 => '6 fotos (≈3 min)', 12 => '12 fotos (≈6 min)', 20 => '20 fotos (≈10 min)'];
 
     /** Nombre del servicio de un puerto: el producto que Software descubierto vio escuchando ahí, un puerto conocido o «puerto N» */
-    public static function servicio(int $p, ?array $prods = null): array
+    public static function servicio(int $p, ?array $prods = null, ?string $proc = null, ?array $cat = null): array
     {
+        // El catálogo de la cuenta (lo que nombró un operador) manda sobre todo
+        if ($cat && isset($cat[$p])) return [$cat[$p]['nombre'], (bool) $cat[$p]['gestion'], 'catalogo'];
         [$base, $gest] = self::conocido($p);
+        if (str_starts_with($base, 'puerto ') && !($prods && isset($prods[$p]))) {
+            if ($proc) { foreach (self::PROCESOS as [$re, $nom, $g]) if (preg_match($re, $proc)) return [$nom, $g, 'proceso']; }
+            return [$proc ? self::procLimpio($proc) . ' · ' . $p : $base, $gest, ''];
+        }
         if ($prods && isset($prods[$p])) {
             // El producto que escucha ahí manda; la función del puerto se agrega si dice algo más (p. ej. «SAP NetWeaver AS ABAP · gateway 00»)
             $rol = preg_replace(['/^SAP /', '/\(instancia (\d+)\)/'], ['', '$1'], $base);
-            return [$prods[$p] . (str_starts_with($base, 'SAP ') && $base !== $prods[$p] && !isset(self::PUERTOS[$p]) ? ' · ' . $rol : ''), $gest];
+            return [$prods[$p] . (str_starts_with($base, 'SAP ') && $base !== $prods[$p] && !isset(self::PUERTOS[$p]) ? ' · ' . $rol : ''), $gest, 'producto'];
         }
-        return [$base, $gest];
+        return [$base, $gest, 'puerto'];
+    }
+
+    /** «oracle_1350355_» → «oracle»: sin los números de instancia/PID */
+    public static function procLimpio(string $p): string { return rtrim(preg_replace('/[_-]?\d+[_-]?$/', '', $p), '_-') ?: $p; }
+
+    /** Catálogo de puertos de la cuenta: puerto => [nombre, gestion, nota, usuario, fecha] */
+    public static function catalogo(int $cuenta): array
+    {
+        return array_column(DB::all('SELECT puerto, nombre, gestion, nota, usuario, fecha FROM dep_puertos WHERE cuenta_id = ? ORDER BY puerto', [$cuenta]), null, 'puerto');
     }
 
     private static function conocido(int $p): array
@@ -127,15 +156,16 @@ class Dependencias
         if (!$p || !$p['fin'] || $p['error'] || !$p['muestras'])
             return DB::insert('dep_escaneos', $d + ['estado' => 'error', 'error' => mb_substr((string) ($p['error'] ?? $error ?? 'La salida vino incompleta'), 0, 1000)]);
         // Cada flujo una vez por foto: [dir|puerto_local|ip|puerto_remoto] => [veces, proceso]
-        $f = [];
+        $f = []; $mias = [];
         foreach ($p['con'] as [[$li, $lp], [$ri, $rp], $proc, $m]) {
+            if (!self::local($li)) $mias[$li] = 1;   // IPs propias del servidor (segunda red, VIP activa…)
             if (!$lp || !$rp || self::local($ri) || $ri === $li) continue;
             $k = isset($p['escucha'][$lp]) ? "in|$lp|$ri|0" : "out|0|$ri|$rp";
             $f[$k]['m'][$m] = 1;
             if ($proc !== '') $f[$k]['p'] = $proc;
         }
         $ahora = date('Y-m-d H:i:s');
-        return DB::transaccion(function () use ($d, $p, $f, $cuenta, $s, $ahora) {
+        return DB::transaccion(function () use ($d, $p, $f, $cuenta, $s, $ahora, $mias) {
             $nuevos = 0; $conProc = 0;
             $sel = DB::pdo()->prepare('SELECT id FROM dep_flujos WHERE cuenta_id = ? AND servidor_id = ? AND dir = ? AND puerto_local = ? AND ip_remota = ? AND puerto_remoto = ?');
             $ins = DB::pdo()->prepare('INSERT INTO dep_flujos (cuenta_id, servidor_id, dir, puerto_local, ip_remota, puerto_remoto, proceso, vistas, primera, ultima) VALUES (?,?,?,?,?,?,?,?,?,?)');
@@ -148,7 +178,7 @@ class Dependencias
                 else { $ins->execute([$cuenta, $s['id'], $dir, (int) $lp, $ri, (int) $rp, $proc, $n, $ahora, $ahora]); $nuevos++; }
             }
             return DB::insert('dep_escaneos', $d + ['estado' => 'ok', 'muestras' => $p['muestras'], 'flujos' => count($f), 'nuevos' => $nuevos, 'con_proceso' => $conProc,
-                'escucha' => implode(',', array_keys($p['escucha']))]);
+                'escucha' => implode(',', array_keys($p['escucha'])), 'ips_locales' => implode(',', array_slice(array_keys($mias), 0, 64))]);
         });
     }
 
@@ -223,11 +253,21 @@ class Dependencias
     /** IP → servidor (ip_acceso, ips del SO y de VMware) */
     public static function indiceIps(int $cuenta): array
     {
-        $r = [];
+        // La IP de acceso es de ese servidor; las demás IPs que reporta solo cuentan si nadie más las reporta
+        // (el bridge de Docker, el de libvirt o una VIP aparecen en muchos y no dicen de quién es la conexión)
+        $r = []; $otras = [];
         foreach (DB::all("SELECT s.id, s.ip_acceso, s.ips, v.ips vips FROM servidores s LEFT JOIN vm_vmware v ON v.id = s.vm_id WHERE s.cuenta_id = ? AND s.estado = 'activo'", [$cuenta]) as $s) {
-            foreach ([$s['ip_acceso'], ...(json_decode((string) $s['ips'], true) ?: []), ...(json_decode((string) $s['vips'], true) ?: [])] as $ip)
-                if ($ip && !self::local($ip)) $r[$ip] ??= (int) $s['id'];
+            if ($s['ip_acceso'] && !self::local($s['ip_acceso'])) $r[$s['ip_acceso']] ??= (int) $s['id'];
+            foreach ([...(json_decode((string) $s['ips'], true) ?: []), ...(json_decode((string) $s['vips'], true) ?: [])] as $ip)
+                if ($ip && !self::local($ip) && !str_starts_with($ip, '169.254.')) $otras[$ip][(int) $s['id']] = 1;
         }
+        foreach ($otras as $ip => $ss) if (count($ss) === 1 && !isset($r[$ip])) $r[$ip] = array_key_first($ss);
+        // IPs que el propio servidor usó como dirección local en las fotos: así se reconoce su segunda red.
+        // Las que aparecen en 2 o más servidores (VIP que se mueve, bridge de Docker, 169.254…) no se toman.
+        $vistas = [];
+        foreach (DB::all("SELECT e.servidor_id, e.ips_locales FROM dep_escaneos e JOIN (SELECT servidor_id, MAX(id) id FROM dep_escaneos WHERE cuenta_id = ? AND estado = 'ok' AND COALESCE(ips_locales, '') <> '' GROUP BY servidor_id) u ON u.id = e.id", [$cuenta]) as $e)
+            foreach (explode(',', $e['ips_locales']) as $ip) if ($ip !== '' && !str_starts_with($ip, '169.254.')) $vistas[$ip][(int) $e['servidor_id']] = 1;
+        foreach ($vistas as $ip => $ss) if (count($ss) === 1 && !isset($r[$ip])) $r[$ip] = array_key_first($ss);
         return $r;
     }
 
@@ -246,7 +286,7 @@ class Dependencias
      */
     public static function flujos(int $cuenta): array
     {
-        $ips = self::indiceIps($cuenta); $pp = self::productosPorPuerto($cuenta);
+        $ips = self::indiceIps($cuenta); $pp = self::productosPorPuerto($cuenta); $cat = self::catalogo($cuenta);
         $srv = array_column(DB::all("SELECT id, hostname, ip_acceso FROM servidores WHERE cuenta_id = ? AND estado = 'activo'", [$cuenta]), null, 'id');
         $ipDe = []; foreach ($srv as $s) $ipDe[$s['id']] = $s['ip_acceso'];
         $r = [];
@@ -263,7 +303,7 @@ class Dependencias
             $x['primera'] = min($x['primera'], $f['primera']); $x['ultima'] = max($x['ultima'], $f['ultima']);
             $x['proc_cli'] = $x['proc_cli'] ?: $procCli; $x['proc_srv'] = $x['proc_srv'] ?: $procSrv;
             $x['desde'][$f['dir'] === 'out' ? 'origen' : 'destino'] = 1;
-            [$x['servicio'], $gest] = self::servicio($puerto, $dst ? ($pp[$dst] ?? null) : null);
+            [$x['servicio'], $gest, $x['ident']] = self::servicio($puerto, $dst ? ($pp[$dst] ?? null) : null, $x['proc_srv'], $cat);
             $x['gestion'] = $gest || ($x['proc_cli'] && preg_match(self::AGENTES, $x['proc_cli'])) || ($x['proc_srv'] && preg_match(self::AGENTES, $x['proc_srv']));
             unset($x);
         }
@@ -355,6 +395,7 @@ class Dependencias
         $fn = self::funciones($cuenta, $fl);
         $info = []; foreach (Mapa::servidoresBase($cuenta) as $x) $info['s' . $x['id']] = $x;
         $nom = []; foreach ($fl as $x) { $nom[$x['o']] = $x['o_nombre']; $nom[$x['d']] = $x['d_nombre']; }
+        $acep = self::aceptados($cuenta); $sinId = [];
         $consSrv = []; $consServ = []; $prov = []; $ext = []; $redes = []; $cruces = []; $nuevas = array_fill(0, 30, 0);
         $hoy = strtotime('today');
         foreach ($fl as $x) {
@@ -362,7 +403,8 @@ class Dependencias
             $consSrv[$x['d']][$x['o']] = 1; $consServ[$sv][$x['o']] = 1; $prov[$sv][$x['d']] = 1;
             foreach (['o', 'd'] as $k) if (!str_starts_with($x[$k], 's')) { $ip = substr($x[$k], 3); $ext[$ip] = 1; $redes[self::red($ip)] = 1; }
             $po = $info[$x['o']]['prod'] ?? null; $pd = $info[$x['d']]['prod'] ?? null;
-            if ($po !== null && $pd !== null && (bool) $po !== (bool) $pd) $cruces[] = $x;
+            if ($po !== null && $pd !== null && (bool) $po !== (bool) $pd && !isset($acep["cruce:{$x['o']}>{$x['d']}"])) $cruces[] = $x;
+            if (($x['ident'] ?? '') === '') $sinId[$sv] = 1;
             $dias = (int) floor(($hoy - strtotime(substr($x['primera'], 0, 10))) / 86400);
             if ($dias >= 0 && $dias < 30) $nuevas[29 - $dias]++;
         }
@@ -385,12 +427,76 @@ class Dependencias
         }
         $masDep = array_key_first($srvTop);
         return [
-            'nuevas' => $nuevas, 'servicios' => count(array_filter(array_keys($consServ), fn($k) => !str_starts_with($k, 'puerto '))), 'sinNombre' => count(array_filter(array_keys($consServ), fn($k) => str_starts_with($k, 'puerto '))), 'ext' => count($ext), 'redes' => count($redes), 'conExt' => $conExt, 'cruces' => $cruces,
+            'nuevas' => $nuevas, 'servicios' => count($consServ) - count($sinId), 'sinNombre' => count($sinId), 'ext' => count($ext), 'redes' => count($redes), 'conExt' => $conExt, 'cruces' => $cruces,
             'masDep' => $masDep ? ['id' => $masDep, 'l' => $nom[$masDep], 'n' => count($srvTop[$masDep])] : null,
             'servTop' => array_map(fn($k, $v) => ['label' => $k, 'value' => count($v), 'nota' => count($prov[$k]) . ' servidor(es) lo atienden'], array_keys($servTop), $servTop),
             'srvTop' => array_map(fn($k, $v) => ['label' => $nom[$k], 'value' => count($v), 'c' => $fn[$k], 'h' => str_starts_with($k, 's') ? '/dependencias/servidor?id=' . (int) substr($k, 1) : null], array_keys($srvTop), $srvTop),
             'cadena' => ['nodos' => array_values($nodos), 'ligas' => array_values($ligas)],
         ];
+    }
+
+    /** Hallazgos aceptados de la cuenta: clave => fila */
+    public static function aceptados(int $cuenta): array
+    {
+        return array_column(DB::all('SELECT * FROM dep_aceptados WHERE cuenta_id = ? ORDER BY fecha DESC', [$cuenta]), null, 'clave');
+    }
+
+    /**
+     * Lo que conviene revisar, agrupado para trabajarlo: cruces PROD ↔ no PROD (por par de servidores), protocolos en claro
+     * (por servidor y puerto), redes fuera del inventario, puertos sin identificar y dependencias nuevas de los últimos 7 días.
+     * Cada grupo trae su clave; si alguien lo aceptó con motivo, viene en 'ok'.
+     */
+    public static function hallazgos(int $cuenta, bool $gestion = false): array
+    {
+        $todos = self::flujos($cuenta); $acep = self::aceptados($cuenta);
+        $info = []; foreach (Mapa::servidoresBase($cuenta) as $x) $info['s' . $x['id']] = $x;
+        $fl = array_filter($todos, fn($x) => $gestion || !$x['gestion']);
+        $cru = []; $cla = []; $ext = []; $pue = []; $nue = [];
+        $hace7 = date('Y-m-d H:i:s', strtotime('-7 days'));
+        $junta = function (array &$g, array $x) { $g['vistas'] = max($g['vistas'] ?? 0, $x['vistas']); $g['ultima'] = max($g['ultima'] ?? '', $x['ultima']); $g['primera'] = min($g['primera'] ?? '9999', $x['primera']); };
+        foreach ($fl as $x) {
+            $po = $info[$x['o']]['prod'] ?? null; $pd = $info[$x['d']]['prod'] ?? null;
+            if ($po !== null && $pd !== null && (bool) $po !== (bool) $pd) {
+                $k = "cruce:{$x['o']}>{$x['d']}"; $g = &$cru[$k];
+                $g ??= ['clave' => $k, 'o' => $x['o'], 'd' => $x['d'], 'o_nombre' => $x['o_nombre'], 'd_nombre' => $x['d_nombre'], 'o_prod' => (bool) $po, 'puertos' => []];
+                $g['puertos'][$x['puerto']] = $x['servicio'] . ' · ' . $x['puerto']; $junta($g, $x); unset($g);
+            }
+            if ($x['primera'] >= $hace7) $nue[] = $x;
+        }
+        // En claro y puertos sin identificar se revisan aunque sean de gestión (LDAP sin cifrar suele ser de autenticación)
+        foreach ($todos as $x) {
+            if (isset(self::EN_CLARO[$x['puerto']]) && ($x['ident'] ?? '') !== 'catalogo') {
+                $k = "claro:{$x['d']}:{$x['puerto']}"; $g = &$cla[$k];
+                $g ??= ['clave' => $k, 'd' => $x['d'], 'd_nombre' => $x['d_nombre'], 'puerto' => $x['puerto'], 'servicio' => self::EN_CLARO[$x['puerto']], 'clientes' => []];
+                $g['clientes'][$x['o']] = $x['o_nombre']; $junta($g, $x); unset($g);
+            }
+            if (($x['ident'] ?? '') === '') {
+                $g = &$pue[$x['puerto']];
+                $g ??= ['puerto' => $x['puerto'], 'n' => 0, 'destinos' => [], 'proc_srv' => [], 'proc_cli' => []];
+                $g['n']++; $g['destinos'][$x['d']] = $x['d_nombre'];
+                if ($x['proc_srv']) $g['proc_srv'][self::procLimpio($x['proc_srv'])] = 1; if ($x['proc_cli']) $g['proc_cli'][self::procLimpio($x['proc_cli'])] = 1; unset($g);
+            }
+            foreach (['o' => 'sale', 'd' => 'entra'] as $lado => $sentido) {
+                if (str_starts_with($x[$lado], 's')) continue;
+                $ip = substr($x[$lado], 3); $red = self::red($ip); $otro = $lado === 'o' ? 'd' : 'o';
+                $k = "ext:$red"; $g = &$ext[$k];
+                $g ??= ['clave' => $k, 'red' => $red, 'ips' => [], 'servidores' => [], 'puertos' => [], 'entra' => 0, 'sale' => 0];
+                $g['ips'][$ip] = 1; if (str_starts_with($x[$otro], 's')) $g['servidores'][$x[$otro]] = $x[$otro . '_nombre'];
+                $g['puertos'][$x['puerto']] = $x['servicio'] . ' · ' . $x['puerto'];
+                // «entra» = la IP de fuera se conecta a nuestros servidores; «sale» = nuestros servidores se conectan a ella
+                $g[$lado === 'o' ? 'entra' : 'sale']++; $junta($g, $x); unset($g);
+            }
+        }
+        $marca = function (array $gs) use ($acep) { foreach ($gs as &$g) $g['ok'] = $acep[$g['clave']] ?? null; unset($g); return array_values($gs); };
+        $cru = $marca($cru); usort($cru, fn($a, $b) => [(bool) $a['ok'], $a['o_nombre'], $a['d_nombre']] <=> [(bool) $b['ok'], $b['o_nombre'], $b['d_nombre']]);
+        $cla = $marca($cla); usort($cla, fn($a, $b) => [(bool) $a['ok'], -count($a['clientes'])] <=> [(bool) $b['ok'], -count($b['clientes'])]);
+        $ext = $marca($ext); usort($ext, fn($a, $b) => [(bool) $a['ok'], -count($a['servidores']), -count($a['ips'])] <=> [(bool) $b['ok'], -count($b['servidores']), -count($b['ips'])]);
+        usort($pue, fn($a, $b) => $b['n'] <=> $a['n']);
+        usort($nue, fn($a, $b) => strcmp($b['primera'], $a['primera']));
+        $abiertos = fn($gs) => count(array_filter($gs, fn($g) => !$g['ok']));
+        return ['cruces' => $cru, 'claro' => $cla, 'ext' => $ext, 'puertos' => array_values($pue), 'nuevas' => array_slice($nue, 0, 300), 'nNuevas' => count($nue),
+                'abiertos' => ['cruces' => $abiertos($cru), 'claro' => $abiertos($cla), 'ext' => $abiertos($ext), 'puertos' => count($pue)],
+                'aceptados' => array_values($acep), 'catalogo' => self::catalogo($cuenta)];
     }
 
     /** Moño de impacto de un servidor: quién lo consume → por qué servicio entra → él → por qué servicio sale → de quién depende */
